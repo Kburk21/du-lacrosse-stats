@@ -258,7 +258,7 @@ export function Faceoffs({ id }: { id: string }) {
                 <Row label="Draw wing">{player("draw", "Draw wing", "us")}</Row>
                 <Row label="Non-draw wing">{player("nonDraw", "Non-draw wing", "us")}</Row>
               </>}
-            <Row label="Violation?" hint="Skip if none">{violation("us")}{violation("opp")}</Row>
+            <Row label="Violation?" hint="Wing push or hold counts. Skip if none">{violation("us")}{violation("opp")}</Row>
             {vio && <Row label="What it led to">{one("next", "Led to", NEXT)}</Row>}
             {vio ? <details><summary>Moves and ground ball (optional on a violation)</summary>{moveRows}{ballRows}</details> : <>
               {moveRows}

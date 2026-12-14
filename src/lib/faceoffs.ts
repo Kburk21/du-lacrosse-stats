@@ -77,6 +77,7 @@ function odd(t: FaceoffTags) {
   if (t.first === "N" && ["Clean win", "Won clamp - lost exit"].includes(t.outcome)) add("first", `You said we lost the first move, but it ended "${t.outcome}".`);
   if (t.first === "Y" && ["Lost clamp", "Beat clean"].includes(t.outcome)) add("first", `You said we won the first move, but it ended "${t.outcome}".`);
   if (t.toAttack === "Y" && ["Won clamp - lost exit", "Scrum lost"].includes(t.outcome)) add("attack", `You said it got to our attack, but it ended "${t.outcome}".`);
+  if (t.wingTags.includes("Foul on the wing") && !isViolation(t)) add("wingFoul", "You tagged a foul on the wing. A push or hold on the faceoff counts as a violation, so pick Ours or Theirs next to Violation.");
   if (t.draw && t.draw !== NO_WING && t.draw === t.nonDraw) add("wings", "The same player is tagged at both wings.");
   return w;
 }
@@ -237,7 +238,7 @@ export const STATS: Stat[] = [
   } },
   { id: "firstTry", name: "First Try on Ground Balls We Won", what: "When we got the ground ball, how often we got it on the first try.", how: "Our first-try pickups ÷ ground balls we picked up.", why: "A habit you can coach. It doesn't count ones we missed and they picked up.", value: (r) => percent(tally(r, (x) => x.t.firstTry === "Y", (x) => x.t.gbSide === "us" && (x.t.firstTry === "Y" || x.t.firstTry === "N"))) },
   { id: "goals", name: "Goals After Faceoff Wins", what: "How often we scored on the possession right after getting it to our attack.", how: "Goals on those possessions ÷ faceoffs that got to our attack.", why: "Shows if winning faceoffs turns into goals.", value: (r) => percent(tally(r, (x) => x.goalAfter, won)) },
-  { id: "violations", name: "Violations", what: "Faceoffs given away on a violation.", how: "Count them for each team.", why: "They're free possessions.", value: (r) => (r.length ? `Us ${r.filter((x) => x.t.outcome === "Violation (us)").length}, them ${r.filter((x) => !earned(x)).length}` : "None yet") },
+  { id: "violations", name: "Violations", what: "Faceoffs given away on a violation, including a push or hold by a wing.", how: "Count them for each team.", why: "They're free possessions.", value: (r) => (r.length ? `Us ${r.filter((x) => x.t.outcome === "Violation (us)").length}, them ${r.filter((x) => !earned(x)).length}` : "None yet") },
 ];
 
 /** The official box score number, and the same thing with the coach's film fixes. */
