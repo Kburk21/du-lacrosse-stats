@@ -147,3 +147,22 @@ main:has(.fit) { flex: 1; min-height: 0; width: 100%; padding-top: 8px; padding-
 /* One line, so a long message can never push the buttons around. */
 .fit .slim > :not(.did) { flex: none; white-space: nowrap; } .slim .tabs { flex-wrap: nowrap; }
 .slim .did { flex: 1; min-width: 0; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Shots */
+.split.shots { grid-template-columns: 200px 1fr; gap: 12px; }
+.poss.sh button { grid-template-columns: 46px 1fr auto; padding: 5px 10px; gap: 6px; } .poss.sh .tag { padding: 1px 8px; }
+.shotform { display: grid; grid-template-columns: 294px minmax(0, 1fr); gap: 16px; align-items: start; border-bottom: 1px solid #ece7de; padding: 6px 0; }
+.spots { display: grid; gap: 10px; } .spots .label { margin: 0 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .spots .label small { font-weight: 400; color: var(--soft); } .shotform .cage-grid { width: 200px; aspect-ratio: 10 / 7; }
+.answers .tagrow { display: block; padding: 0 0 6px; border: 0; } .answers .tagrow .label { margin-bottom: 2px; } .answers .tagrow .label small { display: inline; margin-left: 8px; }
+.answers .chips { gap: 6px; } .answers .chips button { padding: 6px 7px; font-size: 16px; min-height: 45px; }
+.need > .label::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 9px; background: var(--crimson); margin-right: 6px; }
+.stick { position: sticky; top: calc(env(safe-area-inset-top) + 60px); z-index: 1; background: var(--bg); padding: 6px 0; } .fit .stick { position: static; padding: 0; }
+.spots.chart { grid-template-columns: minmax(0, 620px) 230px; gap: 16px; align-items: start; padding-top: 10px; } .spots.chart .label small { display: block; }
+.field-map { display: block; width: 100%; aspect-ratio: 5 / 4; border-radius: 10px; -webkit-user-select: none; user-select: none; } .field-map.live { touch-action: none; cursor: crosshair; }
+.field-map .grass { fill: #eef3ea; } .field-map .lines { fill: none; stroke: #8da184; stroke-width: .25; } .field-map .cage { fill: none; stroke: var(--bad); stroke-width: .35; }
+.field-map .mark { font-size: 1.7px; fill: #64755c; text-anchor: middle; } .field-map .cross { stroke: var(--crimson); stroke-width: .12; opacity: .5; } .field-map .spot { fill: var(--crimson); stroke: #fff; stroke-width: .3; }
+.dot { stroke: var(--crimson); stroke-width: .3; fill: none; } .dot.goal { fill: var(--crimson); stroke: #fff; stroke-width: .15; } .dot.saved { stroke: #1f4f8a; fill: #fff; } .dot.miss { stroke: #4c463f; }
+.cage-grid { display: grid; grid-template-columns: repeat(3, 1fr); border: 4px solid var(--bad); border-bottom-width: 1px; border-radius: 4px 4px 0 0; aspect-ratio: 1; }
+.cage-grid > * { border: 1px solid var(--line); border-radius: 0; padding: 0; min-height: 0; background: #fff; display: grid; place-items: center; font-size: 15px; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 18px; color: var(--soft); font-size: 15px; } .legend span { display: inline-flex; align-items: center; gap: 6px; } .legend svg { width: 18px; height: 18px; }
+select { font: inherit; min-height: 48px; padding: 8px 12px; border: 1px solid #b9b1a5; border-radius: 10px; background: #fff; color: inherit; }

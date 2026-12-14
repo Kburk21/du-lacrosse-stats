@@ -7,34 +7,13 @@ import {
   type FaceoffRow,
 } from "../lib/faceoffs";
 import { flip } from "../lib/possessions";
-import { byNumber } from "../lib/roster";
-import type { FaceoffTags, Player, Side } from "../types";
-import { Choice, ClockPad, Modal, ask, plural, readClock, toast } from "../ui";
+import { Notes, RosterPick, Row, useTagger } from "../tagging";
+import type { FaceoffTags, Side } from "../types";
+import { Choice, ClockPad, Modal, ask, plural, readClock } from "../ui";
 import { FaceoffStats } from "./FaceoffStats";
 import { quarterName } from "./ImportPlays";
 
-/** Changes made on this screen, newest last, so Undo can step back through them. */
-const undos = new Map<string, { undo: () => Promise<void>; done: string; pick: string }[]>();
 const YES_NO = [["Y", "Yes"], ["N", "No"]] as const;
-
-function Row({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
-  return <div className="tagrow" role="group" aria-label={label}><span className="label">{label}{hint && <small>{hint}</small>}</span><div className="chips">{children}</div></div>;
-}
-
-/** The whole roster as jersey numbers, for anyone who isn't on the quick buttons. */
-function RosterPick({ title, sides, onPick, onClose }: { title: string; sides: { side: Side; name: string; players: Player[] }[]; onPick: (side: Side, id: string) => void; onClose: () => void }) {
-  return (
-    <Modal title={title} onClose={onClose} save={{ label: "Done", run: onClose }}>
-      {sides.map((s) => (
-        <div key={s.side}>
-          {sides.length > 1 && <h3>{s.name}</h3>}
-          {s.players.length === 0 && <p>No players on the {s.name} roster yet. Add them from the game page.</p>}
-          <div className="numbers">{[...s.players].sort(byNumber).map((p) => <button key={p.id} onClick={() => { onPick(s.side, p.id); onClose(); }}><b>{p.number}</b><small>{p.name.split(" ").slice(-1)[0]}</small></button>)}</div>
-        </div>
-      ))}
-    </Modal>
-  );
-}
 
 function AddForm({ gameId, opponent, quarters, taken, onAdded, onClose }: { gameId: string; taken: (period: number, clock: string) => boolean; opponent: string; quarters: number[]; onAdded: (id: string, undo: () => Promise<void>) => void; onClose: () => void }) {
   const names = quarters.map(quarterName);
@@ -66,22 +45,6 @@ function AddForm({ gameId, opponent, quarters, taken, onAdded, onClose }: { game
   );
 }
 
-/** Typed notes save when you pause, and when you leave the box. */
-function Notes({ value, onSave }: { value: string; onSave: (s: string) => void }) {
-  const [text, setText] = useState(value);
-  const latest = useRef({ text, saved: value, onSave });
-  latest.current.text = text; latest.current.onSave = onSave;
-  const flush = () => { const l = latest.current; if (l.text !== l.saved) { l.saved = l.text; l.onSave(l.text); } };
-  useEffect(() => { const t = setTimeout(flush, 800); return () => clearTimeout(t); }, [text]);
-  useEffect(() => {
-    document.addEventListener("visibilitychange", flush); // the iPad can close the app right after this
-    return () => { document.removeEventListener("visibilitychange", flush); flush(); };
-  }, []);
-  // Show a change made somewhere else, unless he's in the middle of typing.
-  useEffect(() => { const l = latest.current; if (l.text === l.saved && l.saved !== value) { l.saved = value; setText(value); } }, [value]);
-  return <textarea rows={2} aria-label="Notes" value={text} onChange={(e) => setText(e.target.value)} onBlur={flush} placeholder="Notes" />;
-}
-
 function Timer({ value, onSave }: { value: number; onSave: (n: number) => void }) {
   const [from, setFrom] = useState(0);
   const [, tick] = useState(0);
@@ -102,9 +65,8 @@ export function Faceoffs({ id }: { id: string }) {
   const [wings, setWings] = useState(false);
   const waiting = useRef(""); // one just added, not in the list yet
   const [pick, setPick] = useState<{ title: string; sides: Side[]; run: (side: Side, id: string) => void } | null>(null);
-  const [, redraw] = useState(0);
-  const queue = useRef<Promise<unknown>>(Promise.resolve());
-  const last = useRef({ what: "", at: 0, hold: 0 });
+  const choose = (x: string) => { setPicked(x); setFogos(false); setWings(false); localStorage.setItem(`faceoff-${id}`, x); };
+  const { add, once, remember, undoLast, moving, history } = useTagger(`faceoffs-${id}`, choose);
   const rowRef = useRef<HTMLButtonElement>(null), form = useRef<HTMLDivElement>(null);
   const data = useLiveQuery(async () => {
     const game = await db.games.get(id);
@@ -133,28 +95,8 @@ export function Faceoffs({ id }: { id: string }) {
   if (!data) return <p className="empty">This game was deleted. <a href="#/games">Back to games</a></p>;
   const { opponent, game, number, us, them } = data;
   const people = { us, them };
-  const choose = (x: string) => { setPicked(x); setFogos(false); setWings(false); localStorage.setItem(`faceoff-${id}`, x); };
-  const history = undos.get(id) ?? [];
-
-  /** Saves happen one after another, so fast taps all count. The same button twice in a row quickly is a double tap. */
-  const once = (what: string, work: () => Promise<void>) => {
-    const now = Date.now();
-    if ((last.current.what === what && now - last.current.at < 400) || now < last.current.hold) return;
-    last.current = { ...last.current, what, at: now };
-    queue.current = queue.current.then(work).catch(() => toast("That didn't save. Try again."));
-  };
-  const remember = (undo: () => Promise<void>, done: string, pickId: string) => { undos.set(id, [...(undos.get(id) ?? []), { undo, done, pick: pickId }]); redraw((n) => n + 1); };
-  const undoLast = () => once("undo", async () => {
-    const list = undos.get(id) ?? [], x = list[list.length - 1];
-    if (!x) return;
-    await x.undo();
-    undos.set(id, list.slice(0, -1));
-    choose(x.pick); redraw((n) => n + 1);
-  });
   const save = (row: FaceoffRow, what: string, change: (t: FaceoffTags) => Partial<FaceoffTags>, extra = {}) =>
     once(row.id + what.replace("cleared ", ""), async () => remember(await tagFaceoff(id, row, change, db, extra), `#${row.number || "–"}: ${what}`, row.id));
-  /** The form is about to get shorter or taller, so ignore taps for a moment. The button under his finger may have changed. */
-  const moving = () => { last.current.hold = Date.now() + 350; };
 
   const real = rows.filter((x) => x.real), done = real.filter((x) => x.done).length;
   const header = (
@@ -196,8 +138,8 @@ export function Faceoffs({ id }: { id: string }) {
     const other: typeof key = key === "draw" ? "nonDraw" : key === "nonDraw" ? "draw" : key === "theirDraw" ? "theirNonDraw" : key === "theirNonDraw" ? "theirDraw" : key;
     const quick = common([key], side, 6, t[key]);
     return <>{quick.map((p) => <button key={p} aria-pressed={t[key] === p} disabled={other !== key && t[other] === p} onClick={() => { const c = clears(key, p); save(r, `${c ? "cleared " : ""}${label}: ${who(p)}`, () => ({ [key]: c ? "" : p })); if (!c && other !== key && t[other]) moving(); }}>{face(p)}</button>)}
-      {(key === "draw" || key === "nonDraw") && <button aria-pressed={t[key] === NO_WING} onClick={() => { const c = t[key] === NO_WING; save(r, `${c ? "cleared " : ""}${label}: no one`, () => ({ [key]: c ? "" : NO_WING })); if (!c && t[other]) moving(); }}>No wing</button>}
-      <button onClick={() => setPick({ title: label, sides: [side], run: (_, p) => set(`${label}: ${who(p)}`, { [key]: p }) })}>{quick.length ? "More" : "Pick"}</button></>;
+      {(key === "draw" || key === "nonDraw") && <button aria-pressed={t[key] === NO_WING} onClick={() => { const c = t[key] === NO_WING; save(r, `${c ? "cleared " : ""}${label}: no one`, () => ({ [key]: c ? "" : NO_WING })); if (!c && t[other]) moving(); }}>Nobody there</button>}
+      <button onClick={() => setPick({ title: label, sides: [side], run: (_, p) => set(`${label}: ${who(p)}`, { [key]: p }) })}>{quick.length ? "More" : "Choose player"}</button></>;
   };
   // The last faceoff with wings on it, to repeat them in one tap.
   const before = rows.slice(0, rows.indexOf(r)).reverse().find((x) => x.real && x.t.draw && x.t.nonDraw)?.t;
@@ -252,7 +194,7 @@ export function Faceoffs({ id }: { id: string }) {
               : <><Row label="Our FOGO">{player("fogo", "Our FOGO", "us")}</Row><Row label="Their FOGO">{player("theirFogo", "Their FOGO", "them")}</Row></>}
             <Row label="Wing call">{one("call", "Call", CALLS)}</Row>
             {bothWings
-              ? <Row label="Our wings" hint="Draw, non-draw"><b>{t.draw === NO_WING ? "No wing" : face(t.draw)} and {t.nonDraw === NO_WING ? "no wing" : face(t.nonDraw)}</b><button onClick={() => setWings(true)}>Change</button></Row>
+              ? <Row label="Our wings" hint="Draw, non-draw"><b>{t.draw === NO_WING ? "Nobody" : face(t.draw)} and {t.nonDraw === NO_WING ? "nobody" : face(t.nonDraw)}</b><button onClick={() => setWings(true)}>Change</button></Row>
               : <>
                 {before && !t.draw && !t.nonDraw && <Row label="Our wings"><button onClick={() => { set("Same wings", { draw: before.draw, nonDraw: before.nonDraw }); moving(); }}>Same as last: {who(before.draw)} and {who(before.nonDraw)}</button></Row>}
                 <Row label="Draw wing">{player("draw", "Draw wing", "us")}</Row>
@@ -267,7 +209,7 @@ export function Faceoffs({ id }: { id: string }) {
               {ballRows}
               <Row label="What it led to">{one("next", "Led to", NEXT)}</Row>
             </>}
-            <Row label="Notes"><Notes value={t.notes} onSave={(notes) => { queue.current = queue.current.then(() => tagFaceoff(id, r, () => ({ notes }))).catch(() => toast("That note didn't save. Try again.")); }} /></Row>
+            <Row label="Notes"><Notes value={t.notes} onSave={(notes) => add(() => tagFaceoff(id, r, () => ({ notes })), "That note didn't save. Try again.")} /></Row>
             {r.warnings.map((w) => <div className="warnbox" key={w.code}><p>{w.text}</p><div className="actions"><button onClick={() => save(r, "checked", () => ({}), { checked: [...(r.rec?.checked ?? []), w.code] })}>That's right</button></div></div>)}
             <details open={!!(t.on || t.theirDraw || t.theirNonDraw || t.wingTags.length || t.seconds || t.won)}><summary>Extra tags</summary>
               <Row label="Who it's on">{one("on", "It's on", WHO)}</Row>

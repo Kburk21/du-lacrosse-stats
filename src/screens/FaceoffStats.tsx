@@ -1,18 +1,9 @@
 import { STATS, NO_WING, counts, gotIt, groups, officialWins, percent, type FaceoffRow, type Numbers } from "../lib/faceoffs";
 import type { Game, Player } from "../types";
+import { StatList, Table } from "../tagging";
 import { plural } from "../ui";
 
 interface Data { game: Game; opponent: string; number: Numbers; us: Player[]; them: Player[] }
-
-function Table({ title, note, head, rows }: { title: string; note?: string; head: string[]; rows: string[][] }) {
-  if (!rows.length) return null;
-  return (
-    <section><h2>{title}</h2>{note && <p className="hint">{note}</p>}
-      <table className="check wide"><thead><tr>{head.map((h) => <th key={h}>{h}</th>)}</tr></thead>
-        <tbody>{rows.map((r) => <tr key={r[0]}>{r.map((c, i) => <td key={i}>{i ? c : <b>{c}</b>}</td>)}</tr>)}</tbody></table>
-    </section>
-  );
-}
 
 export function FaceoffStats({ rows, data }: { rows: FaceoffRow[]; data: Data }) {
   const { game, opponent, number, us, them } = data;
@@ -24,7 +15,7 @@ export function FaceoffStats({ rows, data }: { rows: FaceoffRow[]; data: Data })
   const split = (key: (r: FaceoffRow) => string) => groups(done, key).map((g) => [g.name, percent(counts.toAttack(g.rows)), percent(counts.first(g.rows))]);
   const most = (list: FaceoffRow[], key: (r: FaceoffRow) => string) => groups(list, key)[0]?.name ?? "–";
 
-  const wing = (x: string) => (x === NO_WING ? "no wing" : number(x) && `#${number(x)}`);
+  const wing = (x: string) => (x === NO_WING ? "nobody" : number(x) && `#${number(x)}`);
   const exits = (side: "us" | "them") => { const list = done.filter((r) => gotIt(r) === side && r.t.direction); return groups(list, (r) => r.t.direction).map((g) => [g.name, percent({ top: g.rows.length, of: list.length }), percent(counts.toAttack(g.rows))]); };
 
   return (
@@ -38,9 +29,7 @@ export function FaceoffStats({ rows, data }: { rows: FaceoffRow[]; data: Data })
       {done.length < real.length && <p className="warnbox">{done.length ? `Not finished. Everything below uses only the ${done.length} of ${real.length} faceoffs you've tagged.` : `The numbers below show up as you tag. None of the ${real.length} faceoffs are finished yet.`}</p>}
       {done.length > 0 && <>
         <section><h2>From your tags</h2>
-          <ul className="stats">{STATS.map((s) => (
-            <li key={s.id}><details><summary><span>{s.name}</span><b>{s.value(done)}</b></summary><p>{s.what}</p><p><b>How it's figured:</b> {s.how}</p><p><b>Why it matters:</b> {s.why}</p></details></li>
-          ))}</ul><p className="hint">Tap any number to see what it means.</p></section>
+          <StatList stats={STATS.map((s) => ({ ...s, text: s.value(done) }))} /><p className="hint">Tap any number to see what it means.</p></section>
         <Table title="Our FOGOs" head={["FOGO", "To attack", "First move", "Without their violations"]} rows={groups(done, (r) => name(r.t.fogo) || r.names.us).map((g) => [g.name, percent(counts.toAttack(g.rows)), percent(counts.first(g.rows)), percent(counts.noVio(g.rows))])} />
         <Table title={`${opponent} FOGOs`} note="These are their numbers: how often they won the first move, and how often we didn't get it to our attack." head={["FOGO", "Won first move", "Kept it from our attack", "Top first move", "Ball usually goes"]}
           rows={groups(done, (r) => name(r.t.theirFogo) || r.names.them).map((g) => {

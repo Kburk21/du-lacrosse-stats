@@ -1,6 +1,7 @@
 import { COUNTS, type CountName, type Game, type Play, type Player, type Side } from "../types";
 import { NO_WING, gotIt, isViolation, result, type FaceoffRow } from "./faceoffs";
 import { countTotals, sum } from "./possessions";
+import { EXTRAS, assisted, onGoal, place, yardsOut, type ShotRow } from "./shots";
 
 // Rows for the coach's DU Lacrosse Stats Google Sheet. The column order must match the Games and Faceoff Data tabs.
 
@@ -25,7 +26,7 @@ export const FACEOFF_COLUMNS = 37;
 /** One line per faceoff for the Faceoff Data tab. */
 export function faceoffLines(rows: FaceoffRow[], game: Game, opponent: string, players: Player[]): string[][] {
   const who = new Map(players.map((p) => [p.id, `#${p.number} ${p.name}`]));
-  const name = (id: string) => (id === NO_WING ? "No wing" : who.get(id) ?? "");
+  const name = (id: string) => (id === NO_WING ? "Nobody" : who.get(id) ?? "");
   const pair = (a: string, b: string) => (name(a) && name(b) ? `${name(a)} and ${name(b)}` : name(a) || name(b));
   const yes = (s: string) => (s === "Y" ? "Yes" : s === "N" ? "No" : s);
   const side = (s: Side | "") => (s === "us" ? "DU" : s ? "Opponent" : "");
@@ -38,6 +39,23 @@ export function faceoffLines(rows: FaceoffRow[], game: Game, opponent: string, p
       t.direction ? side(gotIt(r)) : "", t.direction, side(t.gbSide), name(t.gb), yes(t.firstTry), t.toAttack ? (r.goalAfter ? "Yes" : "No") : "",
       t.moves.join(", "), t.theirMoves.join(", "), t.chances.map(name).join(", "), pair(t.theirDraw, t.theirNonDraw), t.wingTags.join(", "), t.seconds ? String(t.seconds) : "", t.on,
       r.source === "sheet" ? "Yes" : "No", r.source === "sheet" ? side(r.winner) : "", side(r.filmWinner), result(t), t.notes,
+    ];
+  });
+}
+
+export const SHOT_COLUMNS = 33;
+/** One line per shot for the Shot Data tab. The Team column leaves room for the other team's shots later. */
+export function shotLines(rows: ShotRow[], game: Game, opponent: string, players: Player[]): string[][] {
+  const who = new Map(players.map((p) => [p.id, `#${p.number} ${p.name}`]));
+  const name = (id: string, fallback = "") => who.get(id) ?? fallback;
+  return rows.filter((r) => r.real).map((r) => {
+    const t = r.t;
+    return [
+      gameLabel(opponent, game.date), opponent, r.period > 4 ? "OT" : String(r.period), String(r.number), r.clock, String(r.score[0]), String(r.score[1]), r.done ? "Yes" : "No",
+      r.side === "us" ? "DU" : "Opponent", name(t.shooter, r.names.shooter), t.result, onGoal(r) ? "Yes" : "No", t.result === "Goal" && assisted(r) ? name(t.assist, r.names.assist) : "", name(t.before),
+      place(r), t.x === null ? "" : yardsOut(t.x, t.y!).toFixed(1), t.x === null ? "" : String(t.x), t.y === null ? "" : String(t.y), t.cage, t.how, t.arm, t.stick,
+      ...EXTRAS.map((x) => (t.extras.includes(x) ? "Yes" : "No")), t.setting, t.situation, t.result === "Goal" ? "" : t.after === "end" ? "Quarter ended" : t.after ? (t.after === r.side ? "Shooting team" : "Defense") : "",
+      r.source === "sheet" ? "Yes" : "No", r.official, t.notes,
     ];
   });
 }

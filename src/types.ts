@@ -112,12 +112,41 @@ export interface Faceoff extends Rec {
   violation: Side | "";
   /** true = the coach checked film and it wasn't a faceoff. false = it was after all. */
   notReal?: boolean;
+  /** A corrected sheet changed its time, so its tags live under this id now. */
+  movedTo?: string;
   tags: Partial<FaceoffTags>;
   /** When each tag was last changed, so two devices can be combined tag by tag. */
-  when?: Partial<Record<keyof FaceoffTags, number>>;
+  when?: Record<string, number>;
   /** The coach added this one by hand. */
   added?: boolean;
   /** Odd combinations he's said are right. */
+  checked: string[];
+}
+/** What the coach tags on one shot. The spot is in yards: x across from the left sideline, y out from the end line behind the cage. */
+export interface ShotTags {
+  shooter: string;
+  /** Goal, Saved, Missed, Pipe or Blocked. */
+  result: string;
+  x: number | null; y: number | null;
+  /** Which of the nine boxes, as the shooter sees it. */
+  cage: string;
+  arm: string; how: string; extras: string[]; stick: string; setting: string; situation: string;
+  /** Who got the ball when it didn't score. "end" = the quarter ran out. */
+  after: Side | "end" | "";
+  assist: string;
+  /** Who threw the pass before the assist. */
+  before: string;
+  notes: string;
+}
+/** One shot by either team. The goalie section will use the same records, so a shot is never tagged twice. */
+export interface Shot extends Rec {
+  gameId: string; side: Side; period: number; clock: string;
+  notReal?: boolean;
+  /** A corrected sheet changed its time, so its tags live under this id now. */
+  movedTo?: string;
+  tags: Partial<ShotTags>;
+  when?: Record<string, number>;
+  added?: boolean;
   checked: string[];
 }
 export const DU_ID = "team-denver";

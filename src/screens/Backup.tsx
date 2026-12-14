@@ -65,7 +65,7 @@ export function Backup() {
                 const n = await mergeIn(db, incoming);
                 await save("teams", []); // marks that the online copy needs these too
                 setIncoming(null);
-                toast(n.games + n.players + n.teams + n.plays + n.possessions + n.faceoffs ? `Added or updated ${plural(n.games, "game")} and ${plural(n.players, "player")}.` : "You already had everything in that file.");
+                toast(n.games + n.players + n.teams + n.plays + n.possessions + n.faceoffs + n.shots ? `Added or updated ${plural(n.games, "game")} and ${plural(n.players, "player")}.` : "You already had everything in that file.");
               }}>Add to this device</button>
               <button onClick={() => setIncoming(null)}>Cancel</button>
             </div>

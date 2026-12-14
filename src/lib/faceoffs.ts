@@ -1,8 +1,11 @@
 import type { Faceoff, FaceoffTags, Game, Play, Player, Side } from "../types";
-import { db, inOrder, type StatsDB } from "./db";
-import { applyChange, faceoffId, loadPossessions, officialFaceoffs, rosters } from "./gamePlays";
+import { percent, tally, type Stat } from "./counts";
+import { db, type StatsDB } from "./db";
+import { faceoffId, loadPossessions, officialFaceoffs, rosters } from "./gamePlays";
 import { seconds } from "./playbyplay";
 import { flip, type PossessionView } from "./possessions";
+import { isTagged as tagged, removeAdded, saveTags } from "./tags";
+export { groups, percent } from "./counts";
 
 // These lists started from the dropdowns in the coach's DU FO Analysis sheet.
 export const CALLS = ["Colorado", "Kansas", "Montana", "Texas"] as const;
@@ -90,8 +93,6 @@ const GOES_WITH: Record<string, Partial<FaceoffTags>> = {
 /** On a violation these are never up for debate. His sheet counts theirs as a won first move and ours as a lost one. */
 const VIOLATION: Record<string, Partial<FaceoffTags>> = { "Violation (opp)": { first: "Y", toAttack: "Y" }, "Violation (us)": { first: "N", toAttack: "N" } };
 
-const tagged = (r: Faceoff) => Object.values(r.tags).some((x) => (Array.isArray(x) ? x.length : x));
-
 /** Every faceoff in the game: the official ones, plus ones the coach found on film. */
 export function listFaceoffs(gameId: string, views: PossessionView[], recs: Faceoff[]): FaceoffRow[] {
   type Base = Pick<FaceoffRow, "id" | "period" | "clock" | "source" | "winner" | "violation" | "real"> & { play?: Play; view?: PossessionView };
@@ -162,54 +163,22 @@ export async function loadFaceoffs(gameId: string, d: StatsDB = db) {
   return listFaceoffs(gameId, await loadPossessions(gameId, d), await d.faceoffs.where({ gameId }).toArray());
 }
 
-const stamp = (old: Faceoff | undefined, patch: object) => {
-  const when = { ...old?.when }, now = Date.now();
-  for (const k of Object.keys(patch) as (keyof FaceoffTags)[]) when[k] = Math.max(now, (when[k] ?? 0) + 1);
-  return inOrder(when);
-};
-
 type Key = Pick<FaceoffRow, "id" | "period" | "clock" | "winner" | "violation" | "t">;
-/** Save tags on one faceoff. `change` gets what's there now, so quick taps can't overwrite each other. */
-export async function tagFaceoff(gameId: string, row: Key, change: (t: FaceoffTags) => Partial<FaceoffTags>, d: StatsDB = db, extra: Partial<Faceoff> = {}) {
-  const found = await d.faceoffs.get(row.id);
-  const old = found && !found.deleted ? found : undefined;
-  const tags = old?.tags ?? {};
-  const patch = change({ ...row.t, ...tags });
-  await applyChange({ faceoffs: [{
-    id: row.id, gameId, period: row.period, clock: row.clock, winner: row.winner, violation: row.violation,
-    checked: old?.checked ?? [], notReal: old?.notReal, added: old?.added, ...extra, tags: inOrder({ ...tags, ...patch }), when: stamp(old, patch),
-  }] }, d);
-  // Undo puts back only what this change touched, so a note typed since then is safe.
-  return async () => {
-    const now = await d.faceoffs.get(row.id);
-    if (!now) return;
-    const back: Record<string, unknown> = { ...now.tags };
-    for (const k of Object.keys(patch) as (keyof FaceoffTags)[]) if (k in tags) back[k] = tags[k]; else delete back[k];
-    const rec: Faceoff = { ...now, tags: inOrder(back), when: stamp(now, patch) };
-    if ("notReal" in extra) rec.notReal = old?.notReal;
-    if ("checked" in extra) rec.checked = old?.checked ?? [];
-    await applyChange({ faceoffs: [rec] }, d);
-  };
-}
+export const tagFaceoff = (gameId: string, row: Key, change: (t: FaceoffTags) => Partial<FaceoffTags>, d: StatsDB = db, extra: Partial<Faceoff> = {}) =>
+  saveTags("faceoffs", { id: row.id, gameId, period: row.period, clock: row.clock, winner: row.winner, violation: row.violation } as { id: string }, row.t, change, d, extra);
 
 /** Add one the official sheet doesn't have. */
 export async function addFaceoff(gameId: string, period: number, clock: string, winner: Side, violation: Side | "", d: StatsDB = db) {
-  const taken = new Set((await loadFaceoffs(gameId, d)).map((r) => r.id));
+  const taken = new Set([...(await loadFaceoffs(gameId, d)).map((r) => r.id), ...(await d.faceoffs.where({ gameId }).primaryKeys())]); // deleted ones too, so old tags can't come back
   let n = 1;
   while (taken.has(faceoffId(gameId, period, clock, n))) n++;
   const id = faceoffId(gameId, period, clock, n);
   await tagFaceoff(gameId, { id, period, clock, winner, violation, t: blankTags }, () => ({}), d, { added: true });
-  return { id, undo: async () => { const now = await d.faceoffs.get(id); if (now) await applyChange({ faceoffs: [{ ...now, deleted: true }] }, d); } };
+  return { id, undo: removeAdded("faceoffs", id, d) };
 }
 
 /* ---------- Stats ---------- */
 
-export interface Count { top: number; of: number }
-export const percent = (c: Count) => (c.of ? `${Math.round((100 * c.top) / c.of)}% (${c.top} of ${c.of})` : "None yet");
-const tally = (rows: FaceoffRow[], top: (r: FaceoffRow) => boolean, of: (r: FaceoffRow) => boolean = () => true): Count => {
-  const all = rows.filter(of);
-  return { top: all.filter(top).length, of: all.length };
-};
 const won = (r: FaceoffRow) => r.t.toAttack === "Y";
 const move = (r: FaceoffRow) => r.t.first === "Y";
 const earned = (r: FaceoffRow) => r.t.outcome !== "Violation (opp)";
@@ -222,9 +191,8 @@ export const counts = {
   noVio: (r: FaceoffRow[]) => tally(r, won, earned),
 };
 
-export interface Stat { id: string; name: string; what: string; how: string; why: string; value: (rows: FaceoffRow[]) => string }
 /** Every faceoff number in the app, with its plain explanation. `rows` are finished faceoffs. */
-export const STATS: Stat[] = [
+export const STATS: Stat<FaceoffRow>[] = [
   { id: "toAttack", name: "Faceoff to Attack %", what: "How often we got the ball to our attack.", how: "Faceoffs that got to our attack ÷ all faceoffs. It counts if they won it, gave it right back, and we settled in. Violations count too: theirs as a yes, ours as a no.", why: "The main number. A win only helps if the offense gets the ball. Your faceoff sheet calls it Win %.", value: (r) => percent(counts.toAttack(r)) },
   { id: "noVio", name: "Win % Without Their Violations", what: "How often we got it to our attack when they didn't hand it to us on a violation.", how: "Take out every faceoff where they violated. Then divide the ones that got to our attack by the ones left.", why: "Shows what we earned, next to the main number.", value: (r) => percent(counts.noVio(r)) },
   { id: "first", name: "First Move %", what: "How often our FOGO won the first move.", how: "First moves won ÷ all faceoffs. Their violation counts as won, ours as lost.", why: "Judges the FOGO apart from the wings.", value: (r) => percent(counts.first(r)) },
@@ -248,13 +216,6 @@ export function officialWins(rows: FaceoffRow[]) {
 
 /** Who came up with the ball first, which is whose exit the direction describes. */
 export const gotIt = (r: FaceoffRow): Side => r.t.gbSide || r.filmWinner || (r.t.toAttack === "Y" ? "us" : "them");
-
-/** Split faceoffs into groups, biggest first. */
-export function groups(rows: FaceoffRow[], key: (r: FaceoffRow) => string): { name: string; rows: FaceoffRow[] }[] {
-  const m = new Map<string, FaceoffRow[]>();
-  for (const r of rows) { const k = key(r); if (k) m.set(k, [...(m.get(k) ?? []), r]); }
-  return [...m].map(([name, list]) => ({ name, rows: list })).sort((a, b) => b.rows.length - a.rows.length || (a.name < b.name ? -1 : 1));
-}
 
 /* ---------- Players ---------- */
 
