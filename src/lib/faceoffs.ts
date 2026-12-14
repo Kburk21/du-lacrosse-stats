@@ -72,7 +72,7 @@ function needs(t: FaceoffTags) {
 function odd(t: FaceoffTags) {
   const w: { code: string; text: string }[] = [];
   const add = (code: string, text: string) => w.push({ code: [code, t.toAttack, t.first, t.outcome, t.next].join(":"), text });
-  if (t.toAttack === "N" && ["Settled O", "Fast break for us", "Goal for"].includes(t.next)) add("next", `You said it didn't get to our attack, but it led to "${t.next}".`);
+  if (t.toAttack === "N" && ["Settled O", "Fast break for us", "Goal for"].includes(t.next)) add("next", `You said it didn't get to our attack, but it led to "${t.next}". If they won it and gave it right back, that counts as Yes.`);
   if (t.toAttack === "Y" && ["Settled D", "Fast break against", "Goal against"].includes(t.next)) add("next", `You said it got to our attack, but it led to "${t.next}".`);
   if (t.first === "N" && ["Clean win", "Won clamp - lost exit"].includes(t.outcome)) add("first", `You said we lost the first move, but it ended "${t.outcome}".`);
   if (t.first === "Y" && ["Lost clamp", "Beat clean"].includes(t.outcome)) add("first", `You said we won the first move, but it ended "${t.outcome}".`);
@@ -224,7 +224,7 @@ export const counts = {
 export interface Stat { id: string; name: string; what: string; how: string; why: string; value: (rows: FaceoffRow[]) => string }
 /** Every faceoff number in the app, with its plain explanation. `rows` are finished faceoffs. */
 export const STATS: Stat[] = [
-  { id: "toAttack", name: "Faceoff to Attack %", what: "How often we got the ball to our attack.", how: "Faceoffs that got to our attack ÷ all faceoffs. Violations count.", why: "The main number. A win only helps if the offense gets the ball. Your sheet calls it Win %.", value: (r) => percent(counts.toAttack(r)) },
+  { id: "toAttack", name: "Faceoff to Attack %", what: "How often we got the ball to our attack.", how: "Faceoffs that got to our attack ÷ all faceoffs. It counts if they won it, gave it right back, and we settled in. Violations count too: theirs as a yes, ours as a no.", why: "The main number. A win only helps if the offense gets the ball. Your sheet calls it Win %.", value: (r) => percent(counts.toAttack(r)) },
   { id: "noVio", name: "Win % Without Their Violations", what: "How often we got it to our attack when they didn't hand it to us on a violation.", how: "Take out every faceoff where they violated. Then divide the ones that got to our attack by the ones left.", why: "Shows what we earned, next to the main number.", value: (r) => percent(counts.noVio(r)) },
   { id: "first", name: "First Move %", what: "How often our FOGO won the first move.", how: "First moves won ÷ all faceoffs. Their violation counts as won, ours as lost.", why: "Judges the FOGO apart from the wings.", value: (r) => percent(counts.first(r)) },
   { id: "firstToAttack", name: "First Move to Attack %", what: "When we won the first move, how often it got to our attack.", how: "Won the first move and got it to our attack ÷ first moves won.", why: "A low number means the exit or the wings are the problem, not the FOGO's first move.", value: (r) => percent(counts.firstToAttack(r)) },

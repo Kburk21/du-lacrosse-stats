@@ -263,7 +263,7 @@ export function Faceoffs({ id }: { id: string }) {
             {vio ? <details><summary>Moves and ground ball (optional on a violation)</summary>{moveRows}{ballRows}</details> : <>
               {moveRows}
               <Row label="How it ended">{one("outcome", "Ended", OUTCOMES.filter((o) => !o.startsWith("Violation")))}</Row>
-              <div className="sidebyside"><Row label="Won the first move?">{one("first", "First move", YES_NO)}</Row><Row label="Got to our attack?">{one("toAttack", "To our attack", YES_NO)}</Row></div>
+              <div className="sidebyside"><Row label="Won the first move?">{one("first", "First move", YES_NO)}</Row><Row label="Got to our attack?" hint="Yes if they gave it right back">{one("toAttack", "To our attack", YES_NO)}</Row></div>
               {ballRows}
               <Row label="What it led to">{one("next", "Led to", NEXT)}</Row>
             </>}
