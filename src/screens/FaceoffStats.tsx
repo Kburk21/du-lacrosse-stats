@@ -1,6 +1,6 @@
-import { STATS, asCsv, asTabs, NO_WING, counts, extraRows, gotIt, groups, officialWins, percent, sheetRows, type FaceoffRow, type Numbers } from "../lib/faceoffs";
+import { STATS, NO_WING, counts, gotIt, groups, officialWins, percent, type FaceoffRow, type Numbers } from "../lib/faceoffs";
 import type { Game, Player } from "../types";
-import { giveFile, plural, toast } from "../ui";
+import { plural } from "../ui";
 
 interface Data { game: Game; opponent: string; number: Numbers; us: Player[]; them: Player[] }
 
@@ -26,12 +26,6 @@ export function FaceoffStats({ rows, data }: { rows: FaceoffRow[]; data: Data })
 
   const wing = (x: string) => (x === NO_WING ? "no wing" : number(x) && `#${number(x)}`);
   const exits = (side: "us" | "them") => { const list = done.filter((r) => gotIt(r) === side && r.t.direction); return groups(list, (r) => r.t.direction).map((g) => [g.name, percent({ top: g.rows.length, of: list.length }), percent(counts.toAttack(g.rows))]); };
-
-  const copy = async () => {
-    try { await navigator.clipboard.writeText(asTabs(sheetRows(rows, number))); toast(`Copied ${plural(real.length, "faceoff")}.`); }
-    catch { toast("Copying didn't work. Try again."); }
-  };
-  const extra = () => giveFile(new File([asCsv(extraRows(rows, opponent))], `faceoff details ${opponent} ${game.date}.csv`, { type: "text/csv" })).catch(() => toast("That file didn't save. Try again."));
 
   return (
     <>
@@ -63,15 +57,8 @@ export function FaceoffStats({ rows, data }: { rows: FaceoffRow[]; data: Data })
         <Table title="What they led to" head={["Next", "Faceoffs"]} rows={groups(done, (r) => r.t.next).map((g) => [g.name, percent({ top: g.rows.length, of: done.length })])} />
       </>}
       <section>
-        <h2>Send it to your faceoff sheet</h2>
-        <ol className="steps">
-          <li>In DU FO Analysis, make a copy of the <b>Copy Sheet</b> tab and name it for this game.</li>
-          <li>Tap <b>Copy for the sheet</b> here.</li>
-          <li>In the new tab, tap cell <b>A3</b> and paste. The Result column fills in by itself.</li>
-        </ol>
-        {done.length < real.length && <p>{plural(real.length - done.length, "faceoff isn't", "faceoffs aren't")} finished. They'll have blanks.</p>}
-        <div className="actions"><button className="primary" onClick={copy}>Copy for the sheet</button><button onClick={extra}>Save the extra details</button></div>
-        <p className="hint">Your sheet has room for the first move only. Second moves, the direction when we win, clock times and wing play tags are in the extra details file.</p>
+        <h2>Send it to your stats sheet</h2>
+        <p>The copy buttons are on <a href={`#/game/${game.id}`}>this game's page</a>.</p>
       </section>
     </>
   );

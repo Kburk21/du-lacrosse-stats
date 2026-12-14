@@ -4,7 +4,7 @@ import { applyChange, faceoffId, loadPossessions, officialFaceoffs, rosters } fr
 import { seconds } from "./playbyplay";
 import { flip, type PossessionView } from "./possessions";
 
-// These lists match the dropdowns in the DU FO Analysis sheet, so the export lines up.
+// These lists started from the dropdowns in the coach's DU FO Analysis sheet.
 export const CALLS = ["Colorado", "Kansas", "Montana", "Texas"] as const;
 export const CALL_NOTE: Record<string, string> = { Colorado: "Base", Kansas: "Box", Montana: "Double Up", Texas: "Double Behind" };
 export const MOVES = ["Clamp", "Rake", "Hand Grab", "Counter", "Shovel", "Reverse Shovel", "DTL", "Pinch and pop", "Jump", "Other"] as const;
@@ -225,7 +225,7 @@ export const counts = {
 export interface Stat { id: string; name: string; what: string; how: string; why: string; value: (rows: FaceoffRow[]) => string }
 /** Every faceoff number in the app, with its plain explanation. `rows` are finished faceoffs. */
 export const STATS: Stat[] = [
-  { id: "toAttack", name: "Faceoff to Attack %", what: "How often we got the ball to our attack.", how: "Faceoffs that got to our attack ÷ all faceoffs. It counts if they won it, gave it right back, and we settled in. Violations count too: theirs as a yes, ours as a no.", why: "The main number. A win only helps if the offense gets the ball. Your sheet calls it Win %.", value: (r) => percent(counts.toAttack(r)) },
+  { id: "toAttack", name: "Faceoff to Attack %", what: "How often we got the ball to our attack.", how: "Faceoffs that got to our attack ÷ all faceoffs. It counts if they won it, gave it right back, and we settled in. Violations count too: theirs as a yes, ours as a no.", why: "The main number. A win only helps if the offense gets the ball. Your faceoff sheet calls it Win %.", value: (r) => percent(counts.toAttack(r)) },
   { id: "noVio", name: "Win % Without Their Violations", what: "How often we got it to our attack when they didn't hand it to us on a violation.", how: "Take out every faceoff where they violated. Then divide the ones that got to our attack by the ones left.", why: "Shows what we earned, next to the main number.", value: (r) => percent(counts.noVio(r)) },
   { id: "first", name: "First Move %", what: "How often our FOGO won the first move.", how: "First moves won ÷ all faceoffs. Their violation counts as won, ours as lost.", why: "Judges the FOGO apart from the wings.", value: (r) => percent(counts.first(r)) },
   { id: "firstToAttack", name: "First Move to Attack %", what: "When we won the first move, how often it got to our attack.", how: "Won the first move and got it to our attack ÷ first moves won.", why: "A low number means the exit or the wings are the problem, not the FOGO's first move.", value: (r) => percent(counts.firstToAttack(r)) },
@@ -256,7 +256,7 @@ export function groups(rows: FaceoffRow[], key: (r: FaceoffRow) => string): { na
   return [...m].map(([name, list]) => ({ name, rows: list })).sort((a, b) => b.rows.length - a.rows.length || (a.name < b.name ? -1 : 1));
 }
 
-/* ---------- Export ---------- */
+/* ---------- Players ---------- */
 
 export type Numbers = (playerId: string) => string;
 export async function playerNumbers(game: Game, d: StatsDB = db): Promise<{ us: Player[]; them: Player[]; number: Numbers }> {
@@ -264,28 +264,3 @@ export async function playerNumbers(game: Game, d: StatsDB = db): Promise<{ us: 
   const m = new Map([...r.us, ...r.them].map((p) => [p.id, p.number]));
   return { ...r, number: (id) => m.get(id) ?? "" };
 }
-/** One line, and never something the sheet would read as a formula. */
-const clean = (s: string) => { const x = s.replace(/[\s ]+/g, " ").trim(); return /^[=+]/.test(x) ? "'" + x : x; };
-const quarter = (n: number) => (n > 4 ? "OT" : String(n));
-
-/** Columns A to V of his sheet, starting at row 3. W is a formula, so it's left alone. */
-export function sheetRows(rows: FaceoffRow[], num: Numbers): string[][] {
-  return rows.filter((r) => r.real).map((r) => [r, r.t] as const).map(([r, t]) => [
-    quarter(r.period), String(r.number), num(t.fogo), num(t.draw), num(t.nonDraw), t.call, t.moves[0] ?? "",
-    num(t.theirFogo), num(t.theirDraw), num(t.theirNonDraw), t.theirMoves[0] ?? "",
-    t.first, t.chances.map(num).join(", "), t.gbSide === "us" ? num(t.gb) : "", t.gbSide === "them" ? num(t.gb) : "", t.firstTry,
-    t.toAttack, !isViolation(t) && gotIt(r) === "them" ? t.direction : "", t.outcome, t.next, t.on, clean(t.notes),
-  ]);
-}
-export const asTabs = (rows: string[][]) => rows.map((r) => r.join("\t")).join("\n");
-
-const EXTRA = ["Qtr", "#", "Clock", "Score (DU-Opp)", "On the official sheet", "Official winner", "Winner on film", "All our moves in order", "All their moves in order", "Direction the ball came out", "Wing tags", "Seconds to win the ball", "Result"];
-/** Everything the app tracks that his sheet has no column for. */
-export function extraRows(rows: FaceoffRow[], them: string): string[][] {
-  const team = (s: Side | "") => (s === "us" ? "Denver" : s ? them : "");
-  return [EXTRA, ...rows.filter((r) => r.real).map((r) => [
-    quarter(r.period), String(r.number), r.clock, r.score.join("-"), r.source === "sheet" ? "Yes" : "No, found on film", r.source === "sheet" ? team(r.winner) : "", team(r.filmWinner),
-    r.t.moves.join(", "), r.t.theirMoves.join(", "), r.t.direction, r.t.wingTags.join(", "), r.t.seconds ? String(r.t.seconds) : "", result(r.t),
-  ])];
-}
-export const asCsv = (rows: string[][]) => rows.map((r) => r.map((c) => (/[",\n]/.test(c) ? '"' + c.replace(/"/g, '""') + '"' : c)).join(",")).join("\r\n");

@@ -2,9 +2,10 @@ import { useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db } from "../lib/db";
 import { DU_ID } from "../types";
-import { ask, go, niceDate, plural } from "../ui";
+import { ask, go, niceDate, plural, toast } from "../ui";
 import { loadFaceoffs } from "../lib/faceoffs";
-import { loadPossessions } from "../lib/gamePlays";
+import { asTabs, faceoffLines, gameLine } from "../lib/sheet";
+import { loadPossessions, rosters } from "../lib/gamePlays";
 import { GameForm, deleteGame, vs } from "./Games";
 
 /** Sections turn on as they're built. */
@@ -19,7 +20,8 @@ export function GamePage({ id }: { id: string }) {
     const game = await db.games.get(id);
     if (!game || game.deleted) return { game: undefined };
     const count = (teamId: string) => db.players.where({ teamId, season: game.season }).filter((p) => !p.deleted).count();
-    return { game, opponent: (await db.teams.get(game.opponentId))?.name ?? "Unknown team", us: await count(DU_ID), them: await count(game.opponentId), list: await loadPossessions(id), fo: (await loadFaceoffs(id)).filter((x) => x.real) };
+    const both = await rosters(game);
+    return { game, players: [...both.us, ...both.them], opponent: (await db.teams.get(game.opponentId))?.name ?? "Unknown team", us: await count(DU_ID), them: await count(game.opponentId), list: await loadPossessions(id), fo: (await loadFaceoffs(id)).filter((x) => x.real) };
   }, [id]);
   if (!data) return null;
   const { game } = data;
@@ -31,6 +33,10 @@ export function GamePage({ id }: { id: string }) {
   const started = !!data.list?.length;
   const toCheck = data.list?.reduce((n, v) => n + v.review.length, 0) ?? 0;
   const fo = data.fo ?? [], foDone = fo.filter((x) => x.done).length;
+  const copy = async (rows: string[][], what: string) => {
+    try { await navigator.clipboard.writeText(asTabs(rows)); toast(`Copied ${what}.`); }
+    catch { toast("Copying didn't work. Try again."); }
+  };
   return (
     <>
       <header className="top">
@@ -51,6 +57,20 @@ export function GamePage({ id }: { id: string }) {
         <a className="tile" href={`#/game/${id}/faceoffs`}><b>Faceoffs</b><span>{!fo.length ? "Not started. Filled in from the play-by-play" : foDone === fo.length ? `Done. ${fo.length} tagged` : fo.some((x) => x.started) ? `Partly done: ${foDone} of ${fo.length} tagged` : `Not started. ${fo.length} to tag`}</span></a>
       </div>
       <ul className="rows below">{SECTIONS.map(([name, when]) => <li key={name} className="soon"><span>{name}</span><span>Coming in {when}</span></li>)}</ul>
+      {started && <section>
+        <h2>Send it to your stats sheet</h2>
+        <ol className="steps">
+          <li>Open <b>DU Lacrosse Stats 2026</b> in Google Sheets.</li>
+          <li>Tap <b>Copy the game line</b>. In the <b>Games</b> tab, paste it in the first empty row of column A. Skip this if the game is already there.</li>
+          <li>Tap <b>Copy the faceoffs</b>. In the <b>Faceoff Data</b> tab, paste them in the first empty row of column A.</li>
+        </ol>
+        {foDone < fo.length && <p>{plural(fo.length - foDone, "faceoff isn't", "faceoffs aren't")} finished. The sheet leaves those out of the film numbers.</p>}
+        <div className="actions">
+          <button className="primary" onClick={() => copy([gameLine(game, data.opponent!, data.list!.flatMap((v) => v.plays))], "the game line")}>Copy the game line</button>
+          <button className="primary" disabled={!fo.length} onClick={() => copy(faceoffLines(fo, game, data.opponent!, data.players!), plural(fo.length, "faceoff"))}>Copy the faceoffs</button>
+        </div>
+        <p className="hint">Sending a game again? Delete its old rows in the sheet first, so nothing counts twice.</p>
+      </section>}
       {editing && <GameForm game={game} onClose={() => setEditing(false)} />}
     </>
   );
