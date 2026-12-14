@@ -3,37 +3,19 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { db } from "../lib/db";
 import { applyChange, connectPlayers, fixes, loadPossessions, type Change } from "../lib/gamePlays";
 import { END_ANSWERS, START_ANSWERS, missingPlayers, flip, type PossessionView, type ReviewItem } from "../lib/possessions";
-import { seconds } from "../lib/playbyplay";
 import { DU_ID } from "../types";
-import { Modal, ask, plural, toast } from "../ui";
+import { ClockPad, Modal, ask, plural, readClock, toast } from "../ui";
 import { quarterName } from "./ImportPlays";
-
-/** "958" and "9:58" both work. Blank goes back to the time on the sheet. */
-function readClock(s: string): string | null {
-  const t = s.trim();
-  if (!t) return "";
-  const m = t.match(/^(\d{1,2}):?(\d{2})$/);
-  if (!m || Number(m[2]) > 59 || seconds(`${m[1]}:${m[2]}`) > 900) return null;
-  return `${Number(m[1])}:${m[2]}`;
-}
 
 function TimeForm({ v, onSave, onClose }: { v: PossessionView; onSave: (c: string) => void; onClose: () => void }) {
   const [text, setText] = useState(v.startClock);
-  const [fresh, setFresh] = useState(true); // the first tap replaces the old time
   const [error, setError] = useState("");
-  const tap = (k: string) => { setError(""); setText(((fresh ? "" : text) + k).replace(":", "").replace(/^(\d+)(\d\d)$/, "$1:$2")); setFresh(false); };
   const save = () => { const c = readClock(text); if (c === null) return setError("Type the game clock, like 9:58."); onSave(c); onClose(); };
   return (
     <Modal title="When did it start?" onClose={onClose} save={{ label: "Save", run: save }}>
       <p>Look between {v.look[0]} and {v.look[1]}. Clear the box to go back to the official time.</p>
       {error && <p className="error" role="alert">{error}</p>}
-      {/* The pad is on screen, so the iPad keyboard stays down. A real keyboard still works. */}
-      <div className="clockpad">
-        <input data-first aria-label="Game clock" inputMode="none" value={text} onChange={(e) => { setText(e.target.value); setFresh(false); }} placeholder="9:58" />
-        {"123456789".split("").map((k) => <button key={k} onClick={() => tap(k)}>{k}</button>)}
-        <button onClick={() => { setText(""); setFresh(false); }}>Clear</button><button onClick={() => tap("0")}>0</button>
-        <button onClick={() => { setText(text.replace(":", "").slice(0, -1).replace(/^(\d+)(\d\d)$/, "$1:$2")); setFresh(false); }}>Delete</button>
-      </div>
+      <ClockPad value={text} onChange={(x) => { setText(x); setError(""); }} />
     </Modal>
   );
 }

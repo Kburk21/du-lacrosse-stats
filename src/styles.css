@@ -119,3 +119,31 @@ main:has(.fit) { flex: 1; min-height: 0; width: 100%; padding-top: 8px; padding-
 .clockpad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; max-width: 360px; margin: 0 auto; }
 .clockpad input:not([type=file]) { grid-column: span 3; text-align: center; font-size: 28px; font-variant-numeric: tabular-nums; }
 .clockpad button { min-height: 60px; font-size: 20px; }
+
+/* Faceoff tagging */
+.split.narrow { grid-template-columns: 290px 1fr; gap: 12px; }
+.poss.fo button { grid-template-columns: 24px 50px 1fr auto; padding: 5px 10px; } .poss .ok { color: var(--good); font-weight: 700; } .poss button[aria-pressed="true"] .ok { color: #fff; }
+.slim .tabs button { min-height: 44px; padding: 6px 16px; }
+.form { padding: 0 14px 14px; scroll-padding-top: 74px; }
+.formhead { position: sticky; top: 0; z-index: 1; background: var(--paper); display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.formhead p { margin: 0; color: var(--soft); font-size: 15px; } .formhead button { white-space: nowrap; }
+.tagrow { display: grid; grid-template-columns: 112px 1fr; gap: 10px; align-items: center; padding: 7px 0; border-bottom: 1px solid #ece7de; }
+.tagrow .label { margin: 0; line-height: 1.25; } .tagrow .label small { display: block; font-weight: 400; color: var(--soft); }
+.chips, .pairline { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } .chips textarea { min-height: 60px; }
+.chips button { min-height: 46px; padding: 6px 13px; font-weight: 500; } .chips button small { color: var(--soft); font-size: 14px; } .chips button[aria-pressed="true"] small { color: #ddd6cb; }
+.chips button:has(.under) { flex-direction: column; line-height: 1.15; padding: 4px 13px; }
+.chips button.them { border-style: dashed; }
+.chips button i { font-style: normal; font-weight: 700; font-size: 13px; background: #fff; color: var(--ink); border-radius: 99px; min-width: 20px; margin-right: 6px; }
+.secs { font-variant-numeric: tabular-nums; min-width: 100px; }
+.formfoot { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 8px; color: var(--soft); font-size: 15px; } .formfoot button { white-space: nowrap; }
+.form details { margin-top: 4px; }
+.numbers { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; } .numbers button { flex-direction: column; padding: 6px 4px; min-height: 58px; } .numbers b { font-size: 20px; } .numbers small { font-weight: 400; font-size: 13px; color: var(--soft); max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.twocol { display: grid; grid-template-columns: 1fr 260px; gap: 20px; align-items: start; } .twocol .clockpad button { min-height: 50px; }
+.big { font-size: 26px; } .check.wide { max-width: none; } .check td { vertical-align: top; }
+.stats { list-style: none; padding: 0; margin: 0; } .stats details { margin: 0; border-bottom: 1px solid var(--line); }
+.stats summary { width: 100%; justify-content: space-between; gap: 14px; color: var(--ink); text-decoration: none; list-style: none; } .stats summary b { font-variant-numeric: tabular-nums; }
+.sidebyside { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+.listnote { padding: 10px 12px; background: var(--warn-bg); font-size: 15px; } .warned { color: var(--warn); }
+/* One line, so a long message can never push the buttons around. */
+.fit .slim > :not(.did) { flex: none; white-space: nowrap; } .slim .tabs { flex-wrap: nowrap; }
+.slim .did { flex: 1; min-width: 0; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

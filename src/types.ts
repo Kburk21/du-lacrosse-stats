@@ -77,4 +77,47 @@ export interface Possession extends Rec {
   /** Review questions the coach has already answered "looks right" to. */
   checked: string[];
 }
+/** What the coach tags on one faceoff. Players are saved by id, so a fixed jersey number never breaks a tag. */
+export interface FaceoffTags {
+  fogo: string; theirFogo: string;
+  /** A player, or "none" when we only had one wing. */
+  draw: string; nonDraw: string; theirDraw: string; theirNonDraw: string;
+  call: string;
+  /** In order: clamp, then counter. */
+  moves: string[]; theirMoves: string[];
+  /** Did we win the first move? Y or N. */
+  first: string;
+  direction: string;
+  gbSide: Side | ""; gb: string;
+  /** Y, N, or N/A when there was no ground ball. */
+  firstTry: string;
+  /** Our players who had a chance at the ground ball, in order. */
+  chances: string[];
+  /** Did we get it to our attack? Y or N. The main faceoff number. */
+  toAttack: string;
+  outcome: string; next: string; on: string;
+  /** Who won it on film, when the official sheet has that wrong. */
+  won: Side | "";
+  wingTags: string[];
+  /** Whistle to control. 0 = not timed. */
+  seconds: number;
+  notes: string;
+}
+/** Only what the coach tagged. Everything else is filled in from the official play each time. */
+export interface Faceoff extends Rec {
+  gameId: string;
+  period: number;
+  clock: string;
+  winner: Side | "";
+  violation: Side | "";
+  /** true = the coach checked film and it wasn't a faceoff. false = it was after all. */
+  notReal?: boolean;
+  tags: Partial<FaceoffTags>;
+  /** When each tag was last changed, so two devices can be combined tag by tag. */
+  when?: Partial<Record<keyof FaceoffTags, number>>;
+  /** The coach added this one by hand. */
+  added?: boolean;
+  /** Odd combinations he's said are right. */
+  checked: string[];
+}
 export const DU_ID = "team-denver";

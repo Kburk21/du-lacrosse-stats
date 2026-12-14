@@ -43,7 +43,7 @@ export function Modal({ title, onClose, save, children }: {
     <dialog ref={ref} aria-label={title} onCancel={(e) => { if (e.target === ref.current) { e.preventDefault(); leave(); } }}
       onKeyDown={(e) => { if (e.key === "Enter" && (e.target as Element).matches("input[data-first]")) { e.preventDefault(); void run(); } }}
       onInput={() => { typed.current = true; }}
-      onClickCapture={(e) => { if ((e.target as Element).closest("[aria-pressed]")) typed.current = true; }}>
+      onClickCapture={(e) => { if ((e.target as Element).closest("[aria-pressed], .clockpad button")) typed.current = true; }}>
       <header><button className="plain" onClick={leave}>Cancel</button><h2>{title}</h2>
         <button className="primary" disabled={busy || save.disabled} onClick={run}>{save.label}</button></header>
       {children}
@@ -65,6 +65,41 @@ export function AskHost() {
       <p>{q.text}</p>
       <div className="actions"><button onClick={() => setQ(null)}>{q.no}</button><button className="danger" onClick={() => { setQ(null); q.run(); }}>{q.yes}</button></div>
     </dialog>
+  );
+}
+
+/** Hand over a file: the share sheet on an iPad, a download on a laptop. False if the coach backed out. */
+export async function giveFile(file: File) {
+  if (navigator.canShare?.({ files: [file] }) && navigator.maxTouchPoints > 0) {
+    try { await navigator.share({ files: [file] }); } catch (e) { if ((e as Error).name === "AbortError") return false; throw e; }
+  } else {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(file); a.download = file.name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  }
+  return true;
+}
+
+/** "958" and "9:58" both work. Blank stays blank. null means it isn't a clock time. */
+export function readClock(s: string): string | null {
+  const t = s.trim();
+  if (!t) return "";
+  const m = t.match(/^(\d{1,2}):?(\d{2})$/);
+  if (!m || Number(m[2]) > 59 || Number(m[1]) * 60 + Number(m[2]) > 900) return null;
+  return `${Number(m[1])}:${m[2]}`;
+}
+/** A number pad on the screen, so the iPad keyboard stays down. A real keyboard still works. */
+export function ClockPad({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const [fresh, setFresh] = useState(true); // the first tap replaces the old time
+  const colon = (s: string) => s.replace(":", "").replace(/^(\d+)(\d\d)$/, "$1:$2");
+  const set = (v: string) => { onChange(v); setFresh(false); };
+  return (
+    <div className="clockpad">
+      <input data-first aria-label="Game clock" inputMode="none" value={value} onChange={(e) => set(e.target.value)} placeholder="9:58" />
+      {"123456789".split("").map((k) => <button type="button" key={k} onClick={() => set(colon((fresh ? "" : value) + k))}>{k}</button>)}
+      <button type="button" onClick={() => set("")}>Clear</button><button type="button" onClick={() => set(colon((fresh ? "" : value) + "0"))}>0</button>
+      <button type="button" onClick={() => set(colon(value.replace(":", "").slice(0, -1)))}>Delete</button>
+    </div>
   );
 }
 

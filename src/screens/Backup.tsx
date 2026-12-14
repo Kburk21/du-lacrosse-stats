@@ -3,19 +3,13 @@ import { useBackupStatus } from "../App";
 import { mergeIn, readSnapshot, takeSnapshot, type Snapshot } from "../lib/backup";
 import { db, save, setMeta } from "../lib/db";
 import { checkLink, sync } from "../lib/github";
-import { ago, ask, plural, toast } from "../ui";
+import { ago, ask, giveFile, plural, toast } from "../ui";
 
 async function saveFile() {
   const { snap, changeCount } = await takeSnapshot(db);
   const name = `du-lacrosse-backup-${new Date().toLocaleDateString("en-CA")}.json`;
   const file = new File([JSON.stringify(snap, null, 1)], name, { type: "application/json" });
-  if (navigator.canShare?.({ files: [file] }) && navigator.maxTouchPoints > 0) {
-    try { await navigator.share({ files: [file] }); } catch (e) { if ((e as Error).name === "AbortError") return; throw e; }
-  } else {
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(file); a.download = name; a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-  }
+  if (!(await giveFile(file))) return;
   await setMeta("fileBackupCount", changeCount);
   await setMeta("fileBackupAt", Date.now());
 }
@@ -71,7 +65,7 @@ export function Backup() {
                 const n = await mergeIn(db, incoming);
                 await save("teams", []); // marks that the online copy needs these too
                 setIncoming(null);
-                toast(n.games + n.players + n.teams + n.plays + n.possessions ? `Added or updated ${plural(n.games, "game")} and ${plural(n.players, "player")}.` : "You already had everything in that file.");
+                toast(n.games + n.players + n.teams + n.plays + n.possessions + n.faceoffs ? `Added or updated ${plural(n.games, "game")} and ${plural(n.players, "player")}.` : "You already had everything in that file.");
               }}>Add to this device</button>
               <button onClick={() => setIncoming(null)}>Cancel</button>
             </div>

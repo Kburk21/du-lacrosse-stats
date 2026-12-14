@@ -6,6 +6,7 @@ import { sync, type GitHubLink } from "./lib/github";
 import { Games } from "./screens/Games";
 import { ImportPlays } from "./screens/ImportPlays";
 import { Possessions } from "./screens/Possessions";
+import { Faceoffs } from "./screens/Faceoffs";
 import { GamePage } from "./screens/GamePage";
 import { Rosters } from "./screens/Rosters";
 import { Backup } from "./screens/Backup";
@@ -80,7 +81,7 @@ export function App() {
       {updateReady && <div className="banner">A new version of the app is ready. <button onClick={() => updateServiceWorker(true)}>Update now</button></div>}
       {inSafariTab && <div className="banner">Before you start: tap Share, then <b>Add to Home Screen</b>, and open the app from that icon. Games entered here in Safari won't show up there.</div>}
       <main>
-        {screen === "game" && id ? (part === "import" ? <ImportPlays key={id} id={id} /> : part === "possessions" ? <Possessions key={id} id={id} /> : <GamePage id={id} />) : screen === "rosters" ? <Rosters /> : screen === "backup" ? <Backup /> : <Games />}
+        {screen === "game" && id ? (part === "import" ? <ImportPlays key={id} id={id} /> : part === "possessions" ? <Possessions key={id} id={id} /> : part === "faceoffs" ? <Faceoffs key={id} id={id} /> : <GamePage id={id} />) : screen === "rosters" ? <Rosters /> : screen === "backup" ? <Backup /> : <Games />}
       </main>
       <ToastHost /><AskHost />
     </>
