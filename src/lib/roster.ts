@@ -31,6 +31,8 @@ export const cleanName = (s: string) => {
   return m && !SUFFIX.test(m[2]) ? `${m[2]} ${m[1]}` : t;
 };
 
+const noSuffix = (s: string) => slug(s.replace(/[\s,]+(jr|sr|ii|iii|iv)\.?$/i, ""));
+
 function splitLine(line: string, sep: string): string[] {
   const out: string[] = [];
   let cur = "", q = false;
@@ -150,7 +152,9 @@ export function compareRoster(existing: Player[], rows: RosterRow[], teamId: str
   const taken = new Set(left.keys());
   for (const r of rows) {
     const mates = [...left.values()].filter((p) => slug(p.name) === slug(r.name));
-    const old = mates.find((p) => p.number === r.number) ?? mates[0];
+    // Box scores often drop "Jr." or "III". Only treat those as one player when the number matches too.
+    const old = mates.find((p) => p.number === r.number) ?? mates[0]
+      ?? [...left.values()].find((p) => p.number === r.number && noSuffix(p.name) === noSuffix(r.name));
     if (!old) {
       // Built from the roster itself, so importing the same list on two devices matches up.
       let id = `player-${teamId.replace("team-", "")}-${season}-${r.number}-${slug(r.name)}`;
