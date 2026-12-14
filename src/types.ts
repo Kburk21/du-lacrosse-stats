@@ -25,5 +25,56 @@ export interface Game extends Rec {
   season: number;
   site: Site;
   notes: string;
+  /** Team totals from the official box score, by quarter. Only used to check our count. */
+  official?: OfficialTotals;
+}
+
+/** Us = Denver. Them = the opponent. "" = neither, like a media timeout. */
+export type Side = "us" | "them";
+export const COUNTS = ["goals", "shots", "onGoal", "saves", "turnovers", "clearsGood", "clears", "groundBalls", "faceoffs"] as const;
+export type CountName = (typeof COUNTS)[number];
+/** One number per quarter. */
+export type Totals = Record<CountName, number[]>;
+export type OfficialTotals = Record<Side, Partial<Totals>>;
+
+export type PlayType = "faceoff" | "goal" | "shot" | "turnover" | "shotClock" | "groundBall" | "clear" | "penalty" | "timeout" | "goalie" | "break" | "unknown";
+/** One line of the official play-by-play. */
+export interface Play extends Rec {
+  gameId: string;
+  possessionId: string;
+  period: number;
+  order: number;
+  /** "9:33", or "" when the official sheet doesn't list a time. */
+  clock: string;
+  type: PlayType;
+  side: Side | "";
+  /** Who did it. On a faceoff, our FOGO. */
+  player: string;
+  playerId: string;
+  /** Assist, goalie who saved it, or who caused the turnover. On a faceoff, their FOGO. */
+  other: string;
+  otherId: string;
+  /** On a faceoff, who picked up the ground ball. */
+  ground: string;
+  groundId: string;
+  /** Wide, High, Saved, Good, Failed, Violation, or the penalty. */
+  detail: string;
+  manUp: boolean;
+  /** The line exactly as the official sheet has it. */
+  raw: string;
+}
+/** One team's time with the ball. It changes only when the other team gets it, on a goal, or when the quarter ends. */
+export interface Possession extends Rec {
+  gameId: string;
+  period: number;
+  order: number;
+  side: Side;
+  /** A start time the coach typed in. Otherwise it comes from the plays. */
+  startClock: string;
+  /** How it started or ended, when the coach answered that from film. */
+  startHow?: string;
+  endHow?: string;
+  /** Review questions the coach has already answered "looks right" to. */
+  checked: string[];
 }
 export const DU_ID = "team-denver";

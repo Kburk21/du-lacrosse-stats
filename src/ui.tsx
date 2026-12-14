@@ -30,6 +30,7 @@ export function Modal({ title, onClose, save, children }: {
   leaveNow.current = leave;
   useEffect(() => {
     ref.current?.showModal();
+    ref.current?.querySelector<HTMLElement>("[data-first]")?.focus(); // otherwise the browser picks Cancel
     // Give "back" (a swipe from the left edge) something to land on, so it closes the form instead of changing pages under it.
     const hold = () => { if (!history.state?.form) history.pushState({ form: true }, ""); };
     hold();
@@ -37,9 +38,10 @@ export function Modal({ title, onClose, save, children }: {
     addEventListener("popstate", back);
     return () => removeEventListener("popstate", back);
   }, []);
-  const run = async () => { if (busy) return; setBusy(true); try { await save.run(); } finally { setBusy(false); } };
+  const run = async () => { if (busy || save.disabled) return; setBusy(true); try { await save.run(); } finally { setBusy(false); } };
   return (
     <dialog ref={ref} aria-label={title} onCancel={(e) => { if (e.target === ref.current) { e.preventDefault(); leave(); } }}
+      onKeyDown={(e) => { if (e.key === "Enter" && (e.target as Element).matches("input[data-first]")) { e.preventDefault(); void run(); } }}
       onInput={() => { typed.current = true; }}
       onClickCapture={(e) => { if ((e.target as Element).closest("[aria-pressed]")) typed.current = true; }}>
       <header><button className="plain" onClick={leave}>Cancel</button><h2>{title}</h2>

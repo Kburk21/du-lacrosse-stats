@@ -31,7 +31,9 @@ export const cleanName = (s: string) => {
   return m && !SUFFIX.test(m[2]) ? `${m[2]} ${m[1]}` : t;
 };
 
-const noSuffix = (s: string) => slug(s.replace(/[\s,]+(jr|sr|ii|iii|iv)\.?$/i, ""));
+/** "A.J. O'Neil" and "AJ ONeil" are the same name. */
+const nameKey = (s: string) => slug(s.replace(/[.'’‘`]/g, ""));
+const noSuffix = (s: string) => nameKey(s.replace(/[\s,]+(jr|sr|ii|iii|iv)\.?$/i, ""));
 
 function splitLine(line: string, sep: string): string[] {
   const out: string[] = [];
@@ -151,7 +153,7 @@ export function compareRoster(existing: Player[], rows: RosterRow[], teamId: str
   const left = new Map(existing.filter((p) => !p.deleted).map((p) => [p.id, p]));
   const taken = new Set(left.keys());
   for (const r of rows) {
-    const mates = [...left.values()].filter((p) => slug(p.name) === slug(r.name));
+    const mates = [...left.values()].filter((p) => nameKey(p.name) === nameKey(r.name));
     // Box scores often drop "Jr." or "III". Only treat those as one player when the number matches too.
     const old = mates.find((p) => p.number === r.number) ?? mates[0]
       ?? [...left.values()].find((p) => p.number === r.number && noSuffix(p.name) === noSuffix(r.name));
@@ -175,3 +177,7 @@ export function compareRoster(existing: Player[], rows: RosterRow[], teamId: str
 }
 
 export const byNumber = (a: { number: string }, b: { number: string }) => Number(a.number) - Number(b.number) || a.number.length - b.number.length;
+
+/** Find a player by the name on the official sheet. Tries the exact name, then without "Jr." or "III". */
+export const findPlayer = (players: Player[], name: string) =>
+  name ? players.find((p) => nameKey(p.name) === nameKey(name)) ?? players.find((p) => noSuffix(p.name) === noSuffix(name)) : undefined;

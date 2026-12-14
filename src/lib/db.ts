@@ -1,5 +1,5 @@
 import Dexie, { type Table } from "dexie";
-import { DU_ID, type Game, type Player, type Rec, type Team } from "../types";
+import { DU_ID, type Game, type Play, type Player, type Possession, type Rec, type Team } from "../types";
 
 /** Facts about this device only. Never included in a backup (it holds the GitHub key). */
 export interface Meta { key: string; value: unknown }
@@ -8,6 +8,8 @@ export class StatsDB extends Dexie {
   teams!: Table<Team, string>;
   players!: Table<Player, string>;
   games!: Table<Game, string>;
+  plays!: Table<Play, string>;
+  possessions!: Table<Possession, string>;
   meta!: Table<Meta, string>;
   constructor(name = "du-lacrosse-stats") {
     super(name);
@@ -17,6 +19,7 @@ export class StatsDB extends Dexie {
       games: "id, date",
       meta: "key",
     });
+    this.version(2).stores({ plays: "id, gameId", possessions: "id, gameId" });
     this.on("populate", (tx) => {
       // updatedAt 1 = "never edited", so it can't beat a real change from another device.
       void tx.table("teams").add({ id: DU_ID, name: "Denver", updatedAt: 1 });
@@ -31,7 +34,7 @@ export const slug = (s: string) =>
 export const getMeta = async <T>(key: string, d: StatsDB = db) => (await d.meta.get(key))?.value as T | undefined;
 export const setMeta = (key: string, value: unknown, d: StatsDB = db) => d.meta.put({ key, value });
 
-export interface Tables { teams: Team; players: Player; games: Game }
+export interface Tables { teams: Team; players: Player; games: Game; plays: Play; possessions: Possession }
 
 /** The only way the app saves your work. Stamps the time and marks that a backup is needed, all or nothing. */
 export async function save<T extends keyof Tables>(table: T, recs: (Omit<Tables[T], "updatedAt"> & { id: string })[], d: StatsDB = db) {

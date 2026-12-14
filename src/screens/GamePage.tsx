@@ -3,11 +3,12 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { db } from "../lib/db";
 import { DU_ID } from "../types";
 import { ask, go, niceDate, plural } from "../ui";
+import { loadPossessions } from "../lib/gamePlays";
 import { GameForm, deleteGame, vs } from "./Games";
 
 /** Sections turn on as they're built. */
 const SECTIONS = [
-  ["Play-by-play import", "Step 1B"], ["Faceoffs", "Step 1C"], ["Offense: shots", "Step 1D"],
+  ["Faceoffs", "Step 1C"], ["Offense: shots", "Step 1D"],
   ["Goalie", "Phase 2"], ["Clears", "Phase 2"], ["Rides", "Phase 2"], ["Defense", "Phase 3"],
 ] as const;
 
@@ -17,7 +18,7 @@ export function GamePage({ id }: { id: string }) {
     const game = await db.games.get(id);
     if (!game || game.deleted) return { game: undefined };
     const count = (teamId: string) => db.players.where({ teamId, season: game.season }).filter((p) => !p.deleted).count();
-    return { game, opponent: (await db.teams.get(game.opponentId))?.name ?? "Unknown team", us: await count(DU_ID), them: await count(game.opponentId) };
+    return { game, opponent: (await db.teams.get(game.opponentId))?.name ?? "Unknown team", us: await count(DU_ID), them: await count(game.opponentId), list: await loadPossessions(id) };
   }, [id]);
   if (!data) return null;
   const { game } = data;
@@ -26,6 +27,8 @@ export function GamePage({ id }: { id: string }) {
     <a className="tile" href={`#/rosters/${teamId}/${game.season}`}><b>{name} roster</b>
       <span>{n ? plural(n, "player") : "Empty. Tap to add players"}</span></a>
   );
+  const started = !!data.list?.length;
+  const toCheck = data.list?.reduce((n, v) => n + v.review.length, 0) ?? 0;
   return (
     <>
       <header className="top">
@@ -39,7 +42,12 @@ export function GamePage({ id }: { id: string }) {
       <h2>Rosters, {game.season} season</h2>
       <div className="tiles">{roster(DU_ID, "Denver", data.us)}{roster(game.opponentId, data.opponent ?? "", data.them)}</div>
       <h2>Sections</h2>
-      <ul className="rows">{SECTIONS.map(([name, when]) => <li key={name} className="soon"><span>{name}</span><span>Coming in {when}</span></li>)}</ul>
+      <div className="tiles">
+        {started
+          ? <a className="tile" href={`#/game/${id}/possessions`}><b>Possessions</b><span>{data.list!.length} in the game. {toCheck ? `Partly done: ${plural(toCheck, "thing")} to check` : "Done"}</span></a>
+          : <a className="tile" href={`#/game/${id}/import`}><b>Bring in the play-by-play</b><span>Not started. This builds the list of possessions</span></a>}
+      </div>
+      <ul className="rows below">{SECTIONS.map(([name, when]) => <li key={name} className="soon"><span>{name}</span><span>Coming in {when}</span></li>)}</ul>
       {editing && <GameForm game={game} onClose={() => setEditing(false)} />}
     </>
   );

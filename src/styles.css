@@ -82,3 +82,40 @@ section { background: var(--paper); border: 1px solid var(--line); border-radius
 .toast { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 20px); transform: translateX(-50%); z-index: 5; background: var(--ink); color: #fff; border-radius: 12px; padding: 10px 12px 10px 20px; display: flex; align-items: center; gap: 16px; min-height: 60px; }
 .toast button { background: #fff; color: var(--ink); }
 details > summary { color: var(--crimson); text-decoration: underline; font-weight: 600; width: fit-content; }
+
+.below { margin-top: 12px; }
+.steps li { margin: 6px 0; } .steps { padding-left: 22px; margin: 6px 0 14px; }
+.check { border-collapse: collapse; width: 100%; max-width: 620px; font-variant-numeric: tabular-nums; }
+.check th, .check td { text-align: left; padding: 8px 12px 8px 0; border-bottom: 1px solid var(--line); } .check .bad { color: var(--bad); font-weight: 600; } .check .ok { color: var(--good); }
+
+.split { display: grid; grid-template-columns: minmax(380px, 5fr) 6fr; gap: 16px; align-items: start; margin-top: 12px; }
+.split > * { overflow-y: auto; overscroll-behavior: contain; max-height: 100%; }
+.poss { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); }
+.poss h3 { margin: 0; padding: 10px 14px 6px; font-size: 15px; color: var(--soft); }
+.poss button { width: 100%; display: grid; grid-template-columns: 34px 58px 1fr auto; gap: 8px; text-align: left; justify-content: start; align-items: center; border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: 7px 14px; font-weight: 400; min-height: 54px; }
+.poss button[aria-pressed="true"] small { color: #ddd6cb; }
+.poss small { color: var(--soft); display: block; font-size: 14px; } .poss .n { color: var(--soft); font-size: 14px; font-variant-numeric: tabular-nums; }
+.poss .t { font-variant-numeric: tabular-nums; } .poss b.us { color: var(--crimson); } .poss button[aria-pressed="true"] b.us, .poss button[aria-pressed="true"] .n { color: #fff; }
+.tag { border-radius: 99px; padding: 2px 10px; font-size: 14px; font-weight: 600; white-space: nowrap; } .tag.goal { background: var(--ink); color: #fff; } .tag.look { background: var(--warn-bg); color: var(--warn); }
+button[aria-pressed="true"] .tag.goal { background: #fff; color: var(--ink); }
+.detail { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 14px 18px 18px; }
+.detail h2 { margin: 0; } .detail > p { margin: 4px 0 10px; color: var(--soft); }
+.plays { list-style: none; padding: 0; margin: 10px 0 16px; } .plays li { display: grid; grid-template-columns: 56px 1fr auto; gap: 8px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); min-height: 44px; }
+.plays .t { color: var(--soft); font-variant-numeric: tabular-nums; }
+.warnbox .actions { margin: 8px 0 4px; } .warnbox p { margin: 2px 0; }
+.linkbtn { display: inline-flex; align-items: center; min-height: 48px; padding: 10px 18px; border: 1px solid #b9b1a5; border-radius: 10px; background: var(--paper); color: var(--ink); font-weight: 600; text-decoration: none; }
+
+/* The possession screen exactly fills the window, so only its two panes scroll. */
+body:has(.fit) #root { height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
+main:has(.fit) { flex: 1; min-height: 0; width: 100%; padding-top: 8px; padding-bottom: calc(env(safe-area-inset-bottom) + 12px); }
+.fit { height: 100%; display: flex; flex-direction: column; }
+.fit .split { flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr); }
+.slim { display: flex; align-items: center; gap: 14px; margin-bottom: 8px; } .slim h1 { font-size: 22px; } .slim p { margin: 0; color: var(--soft); }
+.slim .did { margin-left: auto; color: var(--soft); font-size: 15px; }
+.note { margin: 0 0 8px; color: var(--warn); font-size: 15px; max-width: none; }
+.slimnote { margin: 0 0 8px; padding: 0 14px; } .slimnote[open] { padding-bottom: 10px; }
+.detail .around { margin: 8px 0; color: var(--soft); font-size: 15px; }
+.apart { margin-left: auto; }
+.clockpad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; max-width: 360px; margin: 0 auto; }
+.clockpad input:not([type=file]) { grid-column: span 3; text-align: center; font-size: 28px; font-variant-numeric: tabular-nums; }
+.clockpad button { min-height: 60px; font-size: 20px; }
