@@ -1,0 +1,7 @@
+node_modules
+dist
+# These use real player names, so they stay off the public page.
+tests
+*.csv
+*backup*.json
+.DS_Store
