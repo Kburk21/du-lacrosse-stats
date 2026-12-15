@@ -11,6 +11,10 @@ import { Choice, ClockPad, Modal, ask, readClock } from "../ui";
 import { quarterName } from "./ImportPlays";
 import { ShotStats } from "./ShotStats";
 
+/** Set by the shot map, to open a game right on Quick spots. */
+let quickNext = "";
+export const openQuick = (id: string) => { quickNext = id; };
+
 const MISSES = RESULTS.filter((r) => r !== "Goal");
 
 function AddForm({ gameId, players, start, quarters, taken, onAdded, onClose }: { gameId: string; players: Player[]; start: number; quarters: number[]; taken: (period: number, clock: string) => boolean; onAdded: (id: string, undo: () => Promise<void>) => void; onClose: () => void }) {
@@ -43,9 +47,35 @@ function AddForm({ gameId, players, start, quarters, taken, onAdded, onClose }: 
   );
 }
 
+/** Just the spot on the field, one tap a shot, then straight on to the next. For filling in the season shot map fast. */
+function QuickSpots({ rows, name, opponent, onSpot, r, choose, last }: { last?: string; rows: ShotRow[]; name: (id: string, fallback?: string) => string; opponent: string; onSpot: (r: ShotRow, x: number, y: number) => void; r: ShotRow; choose: (id: string) => void }) {
+  const real = rows.filter((x) => x.real), at = real.indexOf(r), left = real.filter((x) => x.t.x === null).length;
+  const spot = r.t.x === null || r.t.y === null ? null : { x: r.t.x, y: r.t.y };
+  const after = nextWithoutSpot(real, r), skipTo = real[at + 1] ?? after;
+  return (
+    <div className="quick">
+      <div className="quickhead">
+        <h2>{quarterName(r.period)}, {r.clock}</h2>
+        <p className="who">{name(r.t.shooter, r.names.shooter)}</p>
+        <p><b>{r.t.result || "The sheet doesn't say what happened. You can fix that under Tag"}</b>. Score before it: Denver {r.score[0]}, {opponent} {r.score[1]}.</p>
+        <p>{left ? `${left} of ${real.length} still need a spot.` : <>Every shot has a spot. <a href="#/map">See the shot map</a></>}</p>
+        <div className="actions"><button disabled={at <= 0} onClick={() => choose(real[at - 1].id)}>Back one</button><button disabled={!skipTo} onClick={() => skipTo && choose(skipTo.id)}>Skip</button>
+          {spot && after && <button className="primary" onClick={() => choose(after.id)}>Next without a spot</button>}</div>
+        {last && <p className="good" role="status">Last saved: {last}</p>}
+        <p className="hint">Tap where he shot from. It saves and goes to the next shot. Wrong spot? Tap Undo at the top.</p>
+      </div>
+      <Field label="Where he shot from" spot={spot} onSpot={(x, y) => onSpot(r, x, y)} />
+    </div>
+  );
+}
+/** The next one down the list, then any skipped earlier. */
+const nextWithoutSpot = (real: ShotRow[], r: ShotRow) => { const i = real.indexOf(r); return [...real.slice(i + 1), ...real.slice(0, Math.max(0, i))].find((x) => x.t.x === null); };
+
 export function Shots({ id }: { id: string }) {
   const [picked, setPicked] = useState(() => localStorage.getItem(`shot-${id}`) ?? "");
-  const [view, setView] = useState<"tag" | "stats">("tag");
+  const [view, setView] = useState<"tag" | "spots" | "stats">(() => (quickNext === id || localStorage.getItem("shot-tab") === "spots" ? "spots" : "tag"));
+  useEffect(() => { if (view !== "stats") localStorage.setItem("shot-tab", view); }, [view]); // come back to the same tab
+  useEffect(() => { quickNext = ""; }, []);
   const [adding, setAdding] = useState(false);
   const [pick, setPick] = useState<{ title: string; run: (id: string) => void } | null>(null);
   const [more, setMore] = useState(() => localStorage.getItem("shot-more") === "1");
@@ -69,6 +99,9 @@ export function Shots({ id }: { id: string }) {
   const r = found ?? rows.find((x) => x.real && !x.done) ?? rows[0];
   const at = r?.id;
   useEffect(() => { rowRef.current?.scrollIntoView({ block: "nearest" }); form.current?.scrollTo(0, 0); }, [at, view]);
+  // Opening Quick spots goes straight to a shot that needs one.
+  const ready = !!rows.length;
+  useEffect(() => { if (view === "spots" && r && (r.t.x !== null || !r.real)) { const to = nextWithoutSpot(rows.filter((x) => x.real), r); if (to) choose(to.id); } }, [view, ready]);
   // Stay on the one being tagged, even once it's finished.
   useEffect(() => { if (at && at !== picked && !waiting.current) setPicked(at); }, [at, picked]);
 
@@ -79,16 +112,23 @@ export function Shots({ id }: { id: string }) {
   const save = (row: ShotRow, what: string, change: (t: ShotTags) => Partial<ShotTags>, extra = {}) =>
     once(row.id + what.replace("cleared ", ""), async () => remember(await tagShot(id, row, change, db, extra), `${row.number ? `Shot ${row.number}` : row.clock}: ${what}`, row.id));
   const header = (
-    <header className="slim stick"><a className="back" href={`#/game/${id}`}>Back to the game</a><h1>Our shots</h1><p>{done} of {real.length} tagged</p>
-      <div className="choices tabs"><button aria-pressed={view === "tag"} onClick={() => setView("tag")}>Tag</button><button aria-pressed={view === "stats"} onClick={() => setView("stats")}>Stats</button></div>
+    <header className="slim stick"><a className="back" href={`#/game/${id}`}>Back to the game</a><h1>Our shots</h1><p>{view === "spots" ? `${real.filter((x) => x.t.x !== null).length} of ${real.length} have a spot` : `${done} of ${real.length} tagged`}</p>
+      <div className="choices tabs"><button aria-pressed={view === "tag"} onClick={() => setView("tag")}>Tag</button><button aria-pressed={view === "spots"} onClick={() => setView("spots")}>Quick spots</button><button aria-pressed={view === "stats"} onClick={() => setView("stats")}>Stats</button></div>
       <span className="did" role="status">{view === "tag" && history[history.length - 1]?.done}</span>
-      {view === "tag" && <><button disabled={!history.length} onClick={undoLast}>Undo</button><button onClick={() => setAdding(true)}>Add a shot</button></>}</header>
+      {view !== "stats" && <><button disabled={!history.length} onClick={undoLast}>Undo</button><button onClick={() => setAdding(true)}>Add a shot</button></>}</header>
   );
   const addForm = adding && <AddForm gameId={id} players={us} start={r?.period ?? 1} taken={(p, c) => rows.some((x) => x.period === p && x.clock === c)} quarters={Array.from({ length: data.quarters }, (_, i) => i + 1)} onClose={() => setAdding(false)} onAdded={(x, undo) => { remember(undo, "Added a shot", at ?? ""); waiting.current = x; choose(x); }} />;
   if (!r) return <div>{header}<p className="empty">No shots yet. <a href={`#/game/${id}/import`}>Bring in the play-by-play</a> to fill them in.</p>{addForm}</div>;
   const name = (x: string, fallback = "") => { const p = us.find((y) => y.id === x); return p ? `#${p.number} ${p.name}` : fallback || "Unknown"; };
   if (view === "stats") return <div>{header}<ShotStats rows={rows} name={name} /></div>;
   if (waiting.current) return <div className="fit">{header}</div>;
+
+  if (view === "spots") {
+    const here = r.real && (found || r.t.x === null) ? r : real.find((x) => x.t.x === null) ?? real[0];
+    if (!here) return <div>{header}<p className="empty">No shots to mark.</p></div>;
+    const mark = (row: ShotRow, x: number, y: number) => { const fixing = row.t.x !== null, to = nextWithoutSpot(real, row); if (save(row, `${Math.round(yardsOut(x, y))} yards out`, () => ({ x, y })) && !fixing && to) { choose(to.id); moving(600); /* the second half of a double click must not mark the next shot */ } };
+    return <div className="fit">{header}<QuickSpots key="quick" last={history[history.length - 1]?.done} rows={rows} r={here} name={name} opponent={opponent} choose={choose} onSpot={mark} /></div>;
+  }
 
   const t = r.t, own = r.rec?.tags ?? {}, scored = t.result === "Goal";
   const who = (x: string, fallback: string) => (number(x) ? `#${number(x)}` : fallback || "?");

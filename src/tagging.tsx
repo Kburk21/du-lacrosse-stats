@@ -15,9 +15,10 @@ export function useTagger(screen: string, choose: (id: string) => void) {
   /** Saves happen one after another, so fast taps all count. The same button twice in a row quickly is a double tap. */
   const once = (what: string, work: () => Promise<void>) => {
     const now = Date.now();
-    if ((last.current.what === what && now - last.current.at < 400) || now < last.current.hold) return;
+    if ((last.current.what === what && now - last.current.at < 400) || now < last.current.hold) return false;
     last.current = { ...last.current, what, at: now };
     add(work);
+    return true; // false = ignored as a double tap
   };
   const remember = (undo: () => Promise<void>, done: string, pick: string) => { undos.set(screen, [...(undos.get(screen) ?? []), { undo, done, pick }]); redraw((n) => n + 1); };
   const undoLast = () => once("undo", async () => {
@@ -28,7 +29,7 @@ export function useTagger(screen: string, choose: (id: string) => void) {
     choose(x.pick); redraw((n) => n + 1);
   });
   /** The form is about to get shorter or taller, so ignore taps for a moment. The button under his finger may have changed. */
-  const moving = () => { last.current.hold = Date.now() + 350; };
+  const moving = (wait = 350) => { last.current.hold = Date.now() + wait; };
   return { add, once, remember, undoLast, moving, history: undos.get(screen) ?? [] };
 }
 

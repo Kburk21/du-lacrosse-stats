@@ -1,4 +1,5 @@
-import { useRef, useState, type PointerEvent, type ReactNode } from "react";
+import { useMemo, useRef, useState, type PointerEvent, type ReactNode } from "react";
+import { heat } from "./lib/heat";
 import { CAGE, MISSES } from "./lib/shots";
 
 // The part of the field shots come from: 50 yards wide and 40 yards out from the end line, with the cage at the top.
@@ -30,6 +31,28 @@ export function Field({ spot, onSpot, children, label }: { spot?: { x: number; y
       {dot && <><path className="cross" d={`M${LEFT} ${dot.y}H${LEFT + WIDE}M${dot.x} 0V${DEEP}`} /><circle className="spot" cx={dot.x} cy={dot.y} r="1.3" /></>}
     </svg>
   );
+}
+
+/** One colour, light to dark: darker means more shots from there. */
+export const HEAT_STEPS = [[0, 251, 226, 214, 0], [0.12, 247, 205, 188, 0.75], [0.4, 226, 130, 112, 0.85], [0.7, 183, 45, 55, 0.9], [1, 102, 8, 30, 0.95]] as const;
+export const heatColor = (n: number) => {
+  const k = Math.max(1, HEAT_STEPS.findIndex((s) => n <= s[0])), a = HEAT_STEPS[k - 1], b = HEAT_STEPS[k], t = (n - a[0]) / (b[0] - a[0]);
+  return [1, 2, 3, 4].map((i) => a[i] + (b[i] - a[i]) * t);
+};
+/** The heat map, drawn over the field. */
+export function HeatLayer({ spots }: { spots: { x: number; y: number }[] }) {
+  const key = spots.map((s) => `${s.x},${s.y}`).join(" ");
+  const url = useMemo(() => {
+    if (!spots.length) return "";
+    const h = heat(spots, LEFT, WIDE, DEEP), c = document.createElement("canvas"), g = c.getContext("2d");
+    c.width = h.across; c.height = h.down;
+    if (!g) return "";
+    const img = g.createImageData(h.across, h.down);
+    h.cells.forEach((n, i) => { const [r, gr, b, a] = heatColor(n); img.data.set([r, gr, b, a * 255], i * 4); });
+    g.putImageData(img, 0, 0);
+    return c.toDataURL();
+  }, [key]);
+  return url ? <><image href={url} x={LEFT} y="0" width={WIDE} height={DEEP} preserveAspectRatio="none" /><path className="lines" d="M10 0V35H50V0M5 35H55M5 15H27M33 15H55" /><circle className="lines" cx="30" cy="15" r="3" /><path className="cage" d="M29 15H31L30 12.7Z" /></> : null;
 }
 
 /** The nine boxes of the cage as the shooter sees it, with the misses around the outside. `off` greys out spots that don't fit the result. */

@@ -27,6 +27,8 @@ export interface Game extends Rec {
   notes: string;
   /** Team totals from the official box score, by quarter. Only used to check our count. */
   official?: OfficialTotals;
+  /** The season file's copy, put away because his own copy of this game has the work. Not a delete he made. */
+  putAway?: boolean;
 }
 
 /** Us = Denver. Them = the opponent. "" = neither, like a media timeout. */

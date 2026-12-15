@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useBackupStatus } from "../App";
 import { mergeIn, readSnapshot, takeSnapshot, type Snapshot } from "../lib/backup";
 import { db, save, setMeta } from "../lib/db";
+import { readSeason } from "../lib/season";
 import { checkLink, sync } from "../lib/github";
 import { ago, ask, giveFile, plural, toast } from "../ui";
 
@@ -54,7 +55,7 @@ export function Backup() {
             <input type="file" accept=".json,application/json" onChange={async (e) => {
               const f = e.target.files?.[0]; e.target.value = ""; setMsg(null); setIncoming(null);
               if (!f) return;
-              try { setIncoming(readSnapshot(await f.text())); } catch (x) { setMsg({ bad: true, text: (x as Error).message }); }
+              try { const text = await f.text(); if (readSeason(text)) throw new Error("That's a season file. Open it at the bottom of the Games page."); setIncoming(readSnapshot(text)); } catch (x) { setMsg({ bad: true, text: (x as Error).message }); }
             }} /></label>
         </div>
         {incoming && (

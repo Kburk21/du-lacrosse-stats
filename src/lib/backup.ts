@@ -1,5 +1,6 @@
 import type { Faceoff, Game, Play, Player, Possession, Rec, Shot, Team } from "../types";
 import { inOrder, type StatsDB } from "./db";
+import { dropCopies } from "./season";
 
 /** 2 added plays and possessions, 3 added faceoffs, 4 added shots. An older app refuses a newer number, so it can't save over them. */
 export const FORMAT = 4;
@@ -97,6 +98,7 @@ export async function mergeIn(d: StatsDB, snap: Snapshot) {
         const both = { ...fold(to, old), updatedAt: Math.max(to.updatedAt, old.updatedAt) };
         if (JSON.stringify([both.tags, both.notReal, both.checked]) !== JSON.stringify([inOrder(to.tags), to.notReal, to.checked])) { await d.table(t).put(both); n[t]++; }
       }
+    await dropCopies(d);
   });
   return n;
 }

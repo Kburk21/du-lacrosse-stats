@@ -81,12 +81,14 @@ export function countTotals(plays: New<Play>[]): Record<Side, Totals> {
   const n = Math.max(4, ...plays.map((p) => p.period));
   const blank = () => Object.fromEntries(COUNTS.map((c) => [c, Array(n).fill(0)])) as Totals;
   const t = { us: blank(), them: blank() };
-  for (const p of plays) {
+  for (const [i, p] of plays.entries()) {
     if (!p.side) continue;
-    const mine = t[p.side], q = p.period - 1;
+    const next = plays[i + 1], mine = t[p.side], q = p.period - 1;
     if (p.type === "goal") { mine.goals[q]++; mine.shots[q]++; mine.onGoal[q]++; }
-    if (p.type === "shot") { mine.shots[q]++; if (p.detail === "Saved") { mine.onGoal[q]++; t[flip(p.side)].saves[q]++; } }
-    if (p.type === "turnover") mine.turnovers[q]++;
+    if (p.type === "shot") { mine.shots[q]++; if (p.detail === "Saved") { mine.onGoal[q]++; if (p.other) t[flip(p.side)].saves[q]++; /* a team save isn't in the official saves */ } }
+    // Sheets that say "Shot clock violation" count it as a turnover without writing a turnover line.
+    // Sheets that say "30-second clock violation" only count the ones with a turnover line.
+    if (p.type === "turnover" || (p.type === "shotClock" && /^shot clock/i.test(p.raw) && !(next?.type === "turnover" && next.side === p.side))) mine.turnovers[q]++;
     if (p.type === "clear") { mine.clears[q]++; if (p.detail === "Good") mine.clearsGood[q]++; }
     if (p.type === "groundBall" || (p.type === "faceoff" && p.ground)) mine.groundBalls[q]++;
     if (p.type === "faceoff") mine.faceoffs[q]++;

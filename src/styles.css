@@ -175,3 +175,12 @@ select { font: inherit; min-height: 48px; padding: 8px 12px; border: 1px solid #
 @media (max-width: 900px) { .ballout { grid-template-columns: minmax(0, 1fr); } }
 .goal-area { display: grid; grid-template-columns: 48px minmax(0, 1fr) 48px; gap: 4px; } .goal-area .high { grid-column: 1 / -1; min-height: 44px; }
 .goal-area .wide { border: 1px dashed #8a8175; border-radius: 8px; background: #faf8f4; padding: 2px; font-size: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; } .goal-area .high:not(button) { flex-direction: row; gap: 8px; } .goal-area .wide small { color: var(--soft); } .goal-area button.wide[aria-pressed="true"] { background: var(--ink); color: #fff; } .cage-grid button:disabled { background: #f0ede7; opacity: 1; }
+.seasonmap { display: grid; grid-template-columns: minmax(0, 3fr) minmax(260px, 2fr); gap: 24px; align-items: start; margin-top: 16px; } .seasonmap > div > :first-child { margin-top: 0; }
+.seasonmap .field-map { max-height: 72vh; } .seasonmap .ramp { display: inline-block; width: 130px; height: 14px; border-radius: 4px; background: linear-gradient(90deg, #f7cdbc, #e28270 40%, #b72d37 70%, #66081e); }
+a.button { display: inline-flex; align-items: center; min-height: 48px; padding: 0 14px; border: 1px solid #b9b1a5; border-radius: 10px; background: var(--paper); color: var(--ink); font-weight: 600; text-decoration: none; white-space: nowrap; }
+.quick { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 20px; align-items: start; min-height: 0; overflow: auto; } .quick .field-map { width: auto; max-width: 100%; height: calc(100dvh - 190px); min-height: 340px; justify-self: center; }
+.quick h2 { margin: 0; } .quick .who { font-size: 24px; font-weight: 700; margin: 4px 0; }
+@media (max-width: 820px) { .seasonmap, .quick { grid-template-columns: minmax(0, 1fr); } .quick .field-map { height: auto; width: 100%; min-height: 0; } }
+.filters.left { justify-content: flex-start; align-items: center; }
+.filters.left select { width: auto; flex: 1 1 150px; min-width: 0; max-width: 260px; } .filters.left .tabs { flex-wrap: nowrap; }
+@media (max-height: 760px) and (min-width: 821px) { .seasonmap .field-map { max-height: 60vh; } }

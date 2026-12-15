@@ -1,4 +1,5 @@
 import type { CountName, OfficialTotals, PlayType, Side } from "../types";
+import { cleanName } from "./roster";
 
 /** One play as read from the official sheet, before it belongs to a game. */
 export interface RawPlay {
@@ -16,11 +17,13 @@ export interface PlayByPlay {
 }
 interface Row { period: number; clock: string; text: string; home: boolean | null }
 
-const US = /^(denver|den|du|university of denver)$/i;
+const US = /^(denver|denv|den|du|university of denver)$/i;
 const squash = (s: string | null | undefined) => (s ?? "").replace(/[\s ]+/g, " ").trim();
 const CLOCK = /^\d{1,2}:\d{2}$/;
 const tidyClock = (s: string) => (CLOCK.test(s) ? s.replace(/^0(\d:)/, "$1") : "");
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** Some sheets write "SMITH, John". "Team" means nobody in particular. */
+const person = (s: string) => (/^(by )?team$/i.test(s.trim()) ? "" : cleanName(s));
 const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
 export const seconds = (clock: string) => { const [m, s] = clock.split(":").map(Number); return m * 60 + s; };
 
@@ -31,7 +34,11 @@ const TEAM_LINES = [
 ];
 const PLAY_LINE = /^(Faceoff |Shot by |GOAL by |Turnover by |Ground ball pickup |Clear attempt |Penalty on |Timeout by |\d+-second clock |Shot clock |Media Timeout|Play under review)|at goalie for /i;
 
-function readRows(rows: Row[]): Omit<PlayByPlay, "title" | "official"> {
+/** Lines that aren't plays, on sheets from some other schools. */
+const NOT_PLAYS = /^Start of Quarter|\bStarters: /i;
+
+function readRows(all: Row[]): Omit<PlayByPlay, "title" | "official"> {
+  const rows = all.filter((r) => !NOT_PLAYS.test(r.text));
   const problems: string[] = [];
   const names = new Set<string>();
   for (const r of rows) for (const re of TEAM_LINES) { const m = r.text.match(re); if (m) names.add(m[1]); }
@@ -47,9 +54,9 @@ function readRows(rows: Row[]): Omit<PlayByPlay, "title" | "official"> {
     faceoff: re("^Faceoff (.+?) vs\\.? (.+?) won by TEAM\\b(.*)$"),
     faceoffGround: /Ground ball pickup by /i,
     goal: re("^GOAL by TEAM (.+?)((?: ?\\([^)]*\\))*)(?:, Assist by (.+?))?(?:, goal number.*)?\\.?$"),
-    saved: re("^Shot by TEAM (.+?),? SAVE (.+?)\\.?$"),
+    saved: re("^Shot by TEAM (.+?),?(?: TEAM)? SAVE (?:by )?(.+?)\\.?$"),
     shot: re("^Shot by TEAM (.+)$"),
-    turnover: re("^Turnover by TEAM(?: (.+?))??(?: \\(caused by (.+?)\\))?\\.?$"),
+    turnover: re("^Turnover by TEAM(?: (.+?))??(?: \\(caused by (.+?)(?: on an? [a-z ]+)?\\))?\\.?$"),
     ground: re("^Ground ball pickup by TEAM(?: (.+?))?\\.?$"),
     clear: re("^Clear attempt by TEAM (good|failed)\\.?$"),
     shotClock: re("clock violation by TEAM\\.?$"),
@@ -66,14 +73,14 @@ function readRows(rows: Row[]): Omit<PlayByPlay, "title" | "official"> {
 
   const plays = rows.map((r): RawPlay => {
     const p: RawPlay = { period: r.period, clock: tidyClock(r.clock), type: "unknown", side: "", player: "", other: "", ground: "", detail: "", manUp: false, raw: r.text };
-    const set = (type: PlayType, s: Side | "", player = "", other = "", detail = "") => Object.assign(p, { type, side: s, player: player.trim(), other: other.trim(), detail });
+    const set = (type: PlayType, s: Side | "", player = "", other = "", detail = "") => Object.assign(p, { type, side: s, player: person(player), other: person(other), detail });
     let m: RegExpMatchArray | null;
     if ((m = r.text.match(R.faceoff))) {
       const [away, home] = [m[1], m[2]];
       set("faceoff", side(m[3]), weAreHome ? home : away, weAreHome ? away : home, /violation/i.test(m[4]) ? "Violation" : "");
       const g = m[4].slice(m[4].search(R.faceoffGround)).match(R.ground);
       if (R.faceoffGround.test(m[4])) {
-        if (g && side(g[1]) === p.side) p.ground = g[2] ?? "";
+        if (g && side(g[1]) === p.side) p.ground = person(g[2] ?? "");
         else problems.push(`Period ${r.period}, ${p.clock}: the faceoff and its ground ball don't match up. "${r.text}"`);
       }
     } else if ((m = r.text.match(R.goal))) {
@@ -81,8 +88,8 @@ function readRows(rows: Row[]): Omit<PlayByPlay, "title" | "official"> {
       p.manUp = /man-up/i.test(m[3] ?? "");
     } else if ((m = r.text.match(R.saved))) set("shot", side(m[1]), m[2], m[3], "Saved");
     else if ((m = r.text.match(R.shot))) {
-      // The result is the part in capitals at the end: "Colt Reed HIT POST".
-      const s = m[2].match(/^(.+?(?: (?:II|III|IV))?) (?!(?:II|III|IV)\.?$)([A-Z]{2}[A-Z -]*)\.?$/);
+      // The result is the part in capitals at the end: "Colt Reed HIT POST". Initials like "AJ" are part of the name.
+      const s = m[2].match(/^(.+?) ((?:WIDE|HIGH|LOW|HIT|BLOCKED|SAVED?|MISSED|OFF)\b[A-Z -]*)\.?$/) ?? m[2].match(/^(.+?(?: (?:II|III|IV))?) (?!(?:II|III|IV)\.?$)([A-Z]{2}[A-Z -]*)\.?$/);
       set("shot", side(m[1]), s ? s[1] : m[2].replace(/\.$/, ""), "", s ? sentence(s[2]) : "");
     } else if ((m = r.text.match(R.turnover))) set("turnover", side(m[1]), m[2], m[3]);
     else if ((m = r.text.match(R.ground))) set("groundBall", side(m[1]), m[2]);
@@ -91,7 +98,7 @@ function readRows(rows: Row[]): Omit<PlayByPlay, "title" | "official"> {
     else if ((m = r.text.match(R.penalty))) set("penalty", side(m[1]), /^team$/i.test(m[2]) ? "" : m[2], "", sentence(m[3].replace("/", ", ")));
     else if ((m = r.text.match(R.timeout))) set("timeout", side(m[1]));
     else if ((m = r.text.match(R.goalie))) set("goalie", side(m[2]), m[1]);
-    else if (/media timeout|under review/i.test(r.text)) set("break", "");
+    else if (/media timeout|under review|clock warning|challenge/i.test(r.text)) set("break", "");
     return p;
   });
   for (const p of plays) if (p.type === "unknown") problems.push(`I couldn't read this line: "${p.raw}"`);

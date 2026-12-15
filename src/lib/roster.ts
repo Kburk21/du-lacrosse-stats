@@ -9,7 +9,7 @@ const POS: Record<string, Position> = {
   m: "M", mid: "M", mf: "M", midfield: "M", midfielder: "M",
   d: "D", def: "D", defense: "D", defence: "D", defender: "D", defenseman: "D",
   lsm: "LSM", "long stick midfield": "LSM", "long stick midfielder": "LSM", "long-stick midfielder": "LSM",
-  dm: "DM", ssdm: "DM", ss: "DM", sdm: "DM", "defensive midfield": "DM", "defensive midfielder": "DM", "short stick defensive midfielder": "DM",
+  dm: "DM", ssdm: "DM", ss: "DM", ssm: "DM", sdm: "DM", "defensive midfield": "DM", "defensive midfielder": "DM", "short stick defensive midfielder": "DM",
   fogo: "FOGO", fo: "FOGO", "f/o": "FOGO", faceoff: "FOGO", "face-off": "FOGO", "faceoff specialist": "FOGO", "face-off specialist": "FOGO",
   g: "G", gk: "G", goalie: "G", goalkeeper: "G", goaltender: "G",
 };

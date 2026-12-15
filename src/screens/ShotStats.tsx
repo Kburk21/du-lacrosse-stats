@@ -33,7 +33,7 @@ export function ShotStats({ rows, name }: { rows: ShotRow[]; name: (id: string, 
         <StatList stats={BASIC.map((s) => ({ ...s, text: s.value(real) }))} />
         {changed && <p>The official sheet has {plural(sheet.length, "shot")}, {saves("Goal") + saves("Saved")} on goal.</p>}
       </section>
-      {done.length < real.length && <p className="warnbox">{done.length ? `Not finished. Everything below uses only the ${done.length} of ${real.length} shots you've tagged.` : `The chart and the rest show up as you tag. None of the ${real.length} shots are finished yet.`}</p>}
+      {done.length < real.length && <p className="warnbox">{done.length ? `Not finished. Everything below uses only the ${done.length} of ${real.length} shots you've tagged.` : `The chart and the rest show up as you tag. None of the ${real.length} shots are finished yet.`} Shots with only a spot marked are on the <a href="#/map">Shot map</a>.</p>}
       {done.length > 0 && <>
         <section><h2>Shot chart</h2>
           <div className="filters"><select aria-label="Whose shots" value={only} onChange={(e) => setOnly(e.target.value)}><option value="">Everyone ({done.length})</option>{groups(done, shooter).map((g) => <option key={g.name} value={g.name}>{g.name} ({g.rows.length})</option>)}</select></div>
