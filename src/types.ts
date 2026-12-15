@@ -132,6 +132,7 @@ export interface ShotTags {
   result: string;
   x: number | null; y: number | null;
   /** Which of the nine boxes, as the shooter sees it. */
+  /** One of CAGE, or one of MISSES when it missed. */
   cage: string;
   /** The head coach's three questions. A or B isn't defined yet, so a shot can be finished without it. */
   contested: string; feet: string; grade: string;

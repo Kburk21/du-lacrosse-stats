@@ -4,7 +4,7 @@ import { Cage, Field } from "../Field";
 import { db } from "../lib/db";
 import { playerNumbers } from "../lib/faceoffs";
 import { loadPossessions } from "../lib/gamePlays";
-import { AFTER, ARMS, CONTESTED, FEET, GRADES, NO_ASSIST, assisted, EXTRAS, HANDS, HOW, RESULTS, SETTINGS, SITUATIONS, addShot, listShots, place, tagShot, yardsOut, type ShotRow } from "../lib/shots";
+import { isMiss, AFTER, ARMS, CONTESTED, FEET, GRADES, NO_ASSIST, assisted, EXTRAS, HANDS, HOW, RESULTS, SETTINGS, SITUATIONS, addShot, listShots, place, tagShot, yardsOut, type ShotRow } from "../lib/shots";
 import { Notes, Numbers, RosterPick, Row, useTagger } from "../tagging";
 import type { Player, ShotTags } from "../types";
 import { Choice, ClockPad, Modal, ask, readClock } from "../ui";
@@ -100,6 +100,10 @@ export function Shots({ id }: { id: string }) {
   const takeOut = () => ask(r.source === "film" ? "Delete this shot? You can bring it back from the list." : "Take this shot out? It won't count in any of your shot numbers. The official sheet's count won't change. You can bring it back from the list.", r.source === "film" ? "Delete" : "Take it out", () => save(r, "not a shot", () => ({}), { notReal: true }));
   const spot = t.x === null || t.y === null ? null : { x: t.x, y: t.y };
   const needCage = scored || t.result === "Saved";
+  const missed = t.result === "Missed";
+  /** Misses go around the outside. Every other result goes in the boxes. With no result yet, anything goes. */
+  const off = (c: string) => !!t.result && isMiss(c) !== missed;
+  const went = missed ? (t.cage && !isMiss(t.cage) ? "Tap where it missed" : "High, left or right. Optional") : needCage ? "Shooter's view" : "Optional";
   const assist = assisted(r) ? name(t.assist, r.names.assist) : "";
   const need = (what: string) => r.missing.includes(what);
 
@@ -130,8 +134,8 @@ export function Shots({ id }: { id: string }) {
             <div className="shotform"><div className="spots">
               <div className={need("spot on the field") ? "need" : undefined}><span className="label">Where he shot from <small>{spot ? `${Math.round(yardsOut(spot.x, spot.y))} yards out. ${place(r).replace(/ \(.*/, "")}` : "Tap the field. Slide to adjust"}</small></span>
                 <Field label="Where he shot from" spot={spot} onSpot={(x, y) => save(r, `${Math.round(yardsOut(x, y))} yards out`, () => ({ x, y }))} /></div>
-              <div className={need("spot in the cage") ? "need" : undefined}><span className="label">Where it went <small>{needCage ? "Shooter's view" : "Optional"}</small></span>
-                <Cage value={t.cage} onPick={(v) => { const c = clears("cage", v); save(r, `${c ? "cleared " : ""}${v}`, () => ({ cage: c ? "" : v })); }} /></div>
+              <div className={need("spot in the cage") ? "need" : undefined}><span className="label">Where it went <small>{went}</small></span>
+                <Cage value={t.cage} off={off} onPick={(v) => { const c = clears("cage", v); save(r, `${c ? "cleared " : ""}${v}`, () => ({ cage: c ? "" : v })); }} /></div>
             </div><div className="answers">
               <Row label="Contested?" hint="Someone on his gloves" need={need("contested or not")}>{one("contested", "Contested?", CONTESTED)}</Row>
               <Row label="His feet" need={need("feet set or on the run")}>{one("feet", "Feet", FEET)}</Row>

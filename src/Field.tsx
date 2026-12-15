@@ -1,5 +1,5 @@
 import { useRef, useState, type PointerEvent, type ReactNode } from "react";
-import { CAGE } from "./lib/shots";
+import { CAGE, MISSES } from "./lib/shots";
 
 // The part of the field shots come from: 50 yards wide and 40 yards out from the end line, with the cage at the top.
 const LEFT = 5, WIDE = 50, DEEP = 40;
@@ -32,13 +32,16 @@ export function Field({ spot, onSpot, children, label }: { spot?: { x: number; y
   );
 }
 
-/** The nine boxes of the cage as the shooter sees it. */
-export function Cage({ value, onPick, show }: { value?: string; onPick?: (c: string) => void; show?: (c: string) => ReactNode }) {
+/** The nine boxes of the cage as the shooter sees it, with the misses around the outside. `off` greys out spots that don't fit the result. */
+export function Cage({ value, onPick, show, off }: { value?: string; onPick?: (c: string) => void; show?: (c: string) => ReactNode; off?: (c: string) => boolean }) {
+  const cell = (c: string, className?: string, text?: string) => onPick
+    ? <button key={c} className={className} aria-label={c} aria-pressed={value === c} disabled={off?.(c) && value !== c} onClick={() => onPick(c)}>{text}</button>
+    : <div key={c} className={className} aria-label={c}>{text && <small>{text}</small>}{show?.(c)}</div>;
   return (
-    <div className="cage-grid" role="group" aria-label="Spot in the cage">
-      {CAGE.map((c) => onPick
-        ? <button key={c} aria-label={c} aria-pressed={value === c} onClick={() => onPick(c)}>{show?.(c)}</button>
-        : <div key={c} aria-label={c}>{show?.(c)}</div>)}
+    <div className="goal-area" role="group" aria-label="Where the shot went">
+      {cell(MISSES[0], "wide high", "Missed high")}{cell(MISSES[1], "wide", "Left")}
+      <div className="cage-grid">{CAGE.map((c) => cell(c))}</div>
+      {cell(MISSES[2], "wide", "Right")}
     </div>
   );
 }

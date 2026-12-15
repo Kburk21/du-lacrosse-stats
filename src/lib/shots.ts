@@ -20,6 +20,9 @@ export const SITUATIONS = ["6v6", "Man-up", "Man-down", "Both short"] as const;
 export const AFTER = [["us", "Us"], ["them", "Them"], ["end", "Quarter ended"]] as const;
 /** The nine boxes of the cage as the shooter sees it, top row first. */
 export const CAGE = ["High left", "High middle", "High right", "Middle left", "Middle", "Middle right", "Low left", "Low middle", "Low right"] as const;
+/** Where a miss went, around the outside. Saved in the same answer as the nine boxes (`cage`), since a shot only goes one place. */
+export const MISSES = ["Missed high", "Missed left", "Missed right"] as const;
+export const isMiss = (spot: string) => (MISSES as readonly string[]).includes(spot);
 
 /* ---------- The field ---------- */
 
@@ -67,7 +70,7 @@ function needs(t: ShotTags, name: string) {
   const out: string[] = [];
   const need = (ok: unknown, what: string) => { if (!ok) out.push(what); };
   need(t.shooter || name, "shooter"); need(t.result, "result"); need(t.x !== null, "spot on the field");
-  if (t.result === "Goal" || t.result === "Saved") need(t.cage, "spot in the cage");
+  if (t.result === "Goal" || t.result === "Saved") need(t.cage && !isMiss(t.cage), "spot in the cage");
   need(t.contested, "contested or not"); need(t.feet, "feet set or on the run");
   return out;
 }
