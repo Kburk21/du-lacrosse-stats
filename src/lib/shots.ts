@@ -7,12 +7,14 @@ import type { PossessionView } from "./possessions";
 import { isTagged, removeAdded, saveTags } from "./tags";
 
 export const RESULTS = ["Goal", "Saved", "Missed", "Pipe", "Blocked"] as const;
+export const CONTESTED = ["Contested", "Not contested"] as const;
+export const FEET = ["Feet set", "On the run"] as const;
+export const GRADES = ["A shot", "B shot"] as const;
 export const ARMS = ["Overhand", "Sidearm", "Underhand", "Behind the back", "Shovel", "Other"] as const;
 /** The hand he shot with: the one at the top of the stick. */
 export const HANDS = ["Right", "Left"] as const;
 export const HOW = ["Dodging", "Catch-and-shoot", "Ground ball or rebound"] as const;
-export const EXTRAS = ["Bounce", "Time-and-room", "On the run", "Inside finish", "Empty net"] as const;
-export const STICK = ["On his hands", "In his lane", "Neither"] as const;
+export const EXTRAS = ["Bounce", "Inside finish", "Empty net"] as const;
 export const SETTINGS = ["Settled", "Transition", "Odd-man break"] as const;
 export const SITUATIONS = ["6v6", "Man-up", "Man-down", "Both short"] as const;
 export const AFTER = [["us", "Us"], ["them", "Them"], ["end", "Quarter ended"]] as const;
@@ -40,7 +42,7 @@ export function area(x: number, y: number): string {
 /* ---------- The list ---------- */
 
 export const blankShot: ShotTags = {
-  shooter: "", result: "", x: null, y: null, cage: "", hand: "", arm: "", how: "", extras: [], stick: "", setting: "", situation: "", after: "", assist: "", before: "", notes: "",
+  shooter: "", result: "", x: null, y: null, cage: "", contested: "", feet: "", grade: "", hand: "", arm: "", how: "", extras: [], stick: "", setting: "", situation: "", after: "", assist: "", before: "", notes: "",
 };
 export interface ShotRow {
   id: string;
@@ -66,22 +68,19 @@ function needs(t: ShotTags, name: string) {
   const need = (ok: unknown, what: string) => { if (!ok) out.push(what); };
   need(t.shooter || name, "shooter"); need(t.result, "result"); need(t.x !== null, "spot on the field");
   if (t.result === "Goal" || t.result === "Saved") need(t.cage, "spot in the cage");
-  need(t.how, "how he got it"); need(t.hand, "top hand"); need(t.arm, "arm angle"); need(t.stick, "defender's stick");
-  need(t.setting, "settled or not"); need(t.situation, "situation");
-  if (t.result !== "Goal") need(t.after, "who got it after");
+  need(t.contested, "contested or not"); need(t.feet, "feet set or on the run");
   return out;
 }
 function odd(t: ShotTags, p: Play | undefined, was: string) {
   const assisted = t.assist !== NO_ASSIST && !!(t.assist || (p?.type === "goal" && p.other)), manUp = !!p?.manUp;
   const w: { code: string; text: string }[] = [];
-  const add = (code: string, text: string) => w.push({ code: [code, t.how, t.stick, t.situation, t.extras.join("+"), t.result, t.assist].join(":"), text });
+  const add = (code: string, text: string) => w.push({ code: [code, t.how, t.contested, t.situation, t.extras.join("+"), t.result, t.assist].join(":"), text });
   if ((was === "Goal") !== (t.result === "Goal") && t.result) add("sheet", p ? `The official sheet says ${was === "Goal" ? "this was a goal" : `this was ${was.toLowerCase() || "not a goal"}`}, but you have it as ${t.result.toLowerCase()}. Check the film. You can fix it under Extra tags and fixes.` : "The official sheet doesn't have this goal, so it isn't in the score.");
   if (assisted && t.how === "Ground ball or rebound") add("assist", "You said he got it off a ground ball, but there's an assist on it. You can fix the assist under Extra tags and fixes.");
   if (t.result === "Goal" && !assisted && t.how === "Catch-and-shoot") add("noAssist", "You said catch-and-shoot, but there's no assist. You can add one under Extra tags and fixes.");
-  if (t.result === "Blocked" && t.stick === "Neither") add("block", "This shot was blocked, but you said no stick was on his hands or in his lane.");
-  if (t.extras.includes("Time-and-room") && t.extras.includes("On the run")) add("run", "You said time-and-room and on the run. It's usually one or the other.");
+  if (t.result === "Blocked" && t.contested === "Not contested") add("block", "This shot was blocked, but you said it wasn't contested.");
+  if (t.x !== null && t.y !== null && yardsOut(t.x, t.y) > 20 && !t.extras.includes("Empty net")) add("far", `That's ${Math.round(yardsOut(t.x, t.y))} yards out. If nobody was in goal, mark it under Extra tags and fixes.`);
   if (p?.type === "goal" && !manUp && t.situation === "Man-up") add("notManUp", "You said man-up, but the official sheet doesn't mark this goal as man-up.");
-  if (t.extras.includes("Time-and-room") && t.stick === "On his hands") add("room", "You said time-and-room, but also that a stick was on his hands.");
   if (t.extras.includes("Inside finish") && t.x !== null && t.y !== null && yardsOut(t.x, t.y) > 10) add("inside", `You said inside finish, but the spot is ${Math.round(yardsOut(t.x, t.y))} yards out.`);
   if (manUp && t.situation && t.situation !== "Man-up") add("manup", `The official sheet calls this a man-up goal, but you said ${t.situation}.`);
   if (t.before && t.before === t.assist) add("pass", "The same player has the assist and the pass before it.");
@@ -138,6 +137,7 @@ export function listShots(gameId: string, side: Side, views: PossessionView[], r
       ...blankShot, shooter: p?.playerId ?? "", assist: p?.type === "goal" ? p.otherId : "",
       situation: p?.manUp ? "Man-up" : penaltyOn(plays, b.period, b.clock) ? "" : "6v6",
       after: p && result !== "Goal" ? ballAfter(p, views[i], views[i + 1]) : "",
+      feet: tags.extras?.includes("On the run") ? "On the run" : "", // where it was tagged before it had its own question
       ...tags, result,
     };
     const names = { shooter: t.shooter ? "" : p?.player ?? "", assist: t.assist || p?.type !== "goal" ? "" : p.other };
@@ -174,8 +174,8 @@ const goal = (r: ShotRow) => r.t.result === "Goal";
 export const counts = {
   shooting: (r: ShotRow[]) => tally(r, goal),
   onGoal: (r: ShotRow[]) => tally(r, onGoal),
-  pressured: (r: ShotRow[]) => tally(r, (x) => x.t.stick !== "Neither", (x) => !!x.t.stick),
-  gotBack: (r: ShotRow[]) => tally(r, (x) => x.t.after === r[0]?.side, (x) => !goal(x) && x.t.after !== "end"),
+  contested: (r: ShotRow[]) => tally(r, (x) => x.t.contested === "Contested"),
+  gotBack: (r: ShotRow[]) => tally(r, (x) => x.t.after === r[0]?.side, (x) => !goal(x) && !!x.t.after && x.t.after !== "end"),
 };
 /** From every real shot, tagged or not. */
 export const BASIC: Stat<ShotRow>[] = [
@@ -185,10 +185,12 @@ export const BASIC: Stat<ShotRow>[] = [
 ];
 /** From finished shots only, because they need your tags. */
 export const FILM: Stat<ShotRow>[] = [
-  { id: "pressured", name: "Pressured Shot %", what: "How often a defender's stick was on his hands or in his lane.", how: "Shots with a stick on his hands or in his lane ÷ shots.", why: "Lower is better. A high number means we're forcing shots.", value: (r) => percent(counts.pressured(r)) },
-  { id: "gotBack", name: "Shots We Got Back", what: "When we shot and didn't score, how often we kept the ball.", how: "Shots we got back ÷ shots that didn't score. Ones where the quarter ran out are left out.", why: "This is backing up the cage and chasing rebounds.", value: (r) => percent(counts.gotBack(r)) },
+  { id: "contested", name: "Contested Shot %", what: "How many of our shots were contested.", how: "Shots you marked contested ÷ shots.", why: "Lower is better. A high number means we're forcing shots.", value: (r) => percent(counts.contested(r)) },
+  { id: "feetSet", name: "Feet Set %", what: "How often the shooter had his feet set.", how: "Shots you marked feet set ÷ shots. The rest were on the run.", why: "Check it next to the Shooting % for each one to see which we finish better.", value: (r) => percent(tally(r, (x) => x.t.feet === "Feet set")) },
+  { id: "aShots", name: "A Shot %", what: "How many of our shots were A shots.", how: "A shots ÷ shots you marked A or B. The coaches haven't defined A and B yet.", why: "Shows if we're getting the shots we want.", value: (r) => percent(tally(r, (x) => x.t.grade === "A shot", (x) => !!x.t.grade)) },
+  { id: "gotBack", name: "Shots We Got Back", what: "When we shot and didn't score, how often we kept the ball.", how: "Shots we got back ÷ shots that didn't score. Left out: shots where the quarter ran out, and shots where nobody is marked as getting it.", why: "This is backing up the cage and chasing rebounds.", value: (r) => percent(counts.gotBack(r)) },
   { id: "inside", name: "Shots From 6 Yards or Closer", what: "How many of our shots came from 6 yards or closer.", how: "Shots from 6 yards or closer, in front of the cage ÷ shots.", why: "Closer looks usually go in more often.", value: (r) => percent(tally(r, (x) => place(x) === AREAS[0])) },
-  { id: "distance", name: "Average Shot Distance", what: "How far out our usual shot is.", how: "Add up the yards from the cage on every shot, then divide by the number of shots. Empty-net shots are left out.", why: "A bigger number can mean we're settling for long shots. Check it next to Shooting %.", value: (r) => { const d = r.filter((x) => x.t.x !== null && !x.t.extras.includes("Empty net")).map((x) => yardsOut(x.t.x!, x.t.y!)); return d.length ? `${(d.reduce((a, b) => a + b, 0) / d.length).toFixed(1)} yards (${d.length} shots)` : "None yet"; } },
-  { id: "manUp", name: "Man-Up Shooting %", what: "How often our man-up shots went in.", how: "Man-up goals ÷ man-up shots. This is shots, not man-up chances.", why: "Shows if the man-up unit is finishing its looks.", value: (r) => percent(tally(r, goal, (x) => x.t.situation === "Man-up")) },
+  { id: "distance", name: "Average Shot Distance", what: "How far out our usual shot is.", how: "Add up the yards from the cage on every shot, then divide by the number of shots. Shots you marked Nobody in goal are left out.", why: "A bigger number can mean we're settling for long shots. Check it next to Shooting %.", value: (r) => { const d = r.filter((x) => x.t.x !== null && !x.t.extras.includes("Empty net")).map((x) => yardsOut(x.t.x!, x.t.y!)); return d.length ? `${(d.reduce((a, b) => a + b, 0) / d.length).toFixed(1)} yards (${d.length} shots)` : "None yet"; } },
+  { id: "manUp", name: "Man-Up Shooting %", what: "How often our man-up shots went in.", how: "Man-up goals ÷ man-up shots. This is shots, not man-up chances. If a penalty was on, the app needs the situation on that shot first.", why: "Shows if the man-up unit is finishing its looks.", value: (r) => { const n = r.filter((x) => !x.t.situation).length; return n ? `Not ready. ${n} ${n === 1 ? "shot needs" : "shots need"} a situation` : percent(tally(r, goal, (x) => x.t.situation === "Man-up")); } },
 ];
 export const place = (r: ShotRow) => (r.t.x === null || r.t.y === null ? "" : area(r.t.x, r.t.y));

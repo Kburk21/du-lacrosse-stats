@@ -130,6 +130,9 @@ export interface ShotTags {
   x: number | null; y: number | null;
   /** Which of the nine boxes, as the shooter sees it. */
   cage: string;
+  /** The head coach's three questions. A or B isn't defined yet, so a shot can be finished without it. */
+  contested: string; feet: string; grade: string;
+  /** Everything from here to `after` is optional. `stick` is no longer asked, but older shots still have it. */
   /** Right or Left: his top hand on this shot. */
   hand: string;
   arm: string; how: string; extras: string[]; stick: string; setting: string; situation: string;

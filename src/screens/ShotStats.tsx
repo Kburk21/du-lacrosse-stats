@@ -12,7 +12,12 @@ export function ShotStats({ rows, name }: { rows: ShotRow[]; name: (id: string, 
   const sheet = rows.filter((r) => r.source === "sheet"), saves = (w: string) => sheet.filter((r) => r.official === w).length;
   const changed = real.some((r) => r.source === "film" || r.t.result !== r.official) || real.length < rows.length;
   const line = (name: string, list: ShotRow[]) => [name, percent(counts.shooting(list)), percent(counts.onGoal(list))];
-  const split = (key: (r: ShotRow) => string) => groups(done, key).map((g) => line(g.name, g.rows));
+  /** A table for one question. Optional ones only show once something is tagged, and say how many weren't. */
+  const split = (title: string, what: string, key: (r: ShotRow) => string, note?: string) => {
+    const list = groups(done, key).map((g) => line(g.name, g.rows)), blank = done.filter((r) => !key(r));
+    return list.length > 0 && <Table title={title} note={note} head={[what, "Shooting %", "On-Goal %"]} rows={blank.length ? [...list, line("Not tagged", blank)] : list} />;
+  };
+  const types = EXTRAS.map((x) => [x, done.filter((r) => r.t.extras.includes(x))] as const).filter(([, l]) => l.length);
   const shown = done.filter((r) => !only || shooter(r) === only);
   // Everyone who shot, then anyone who only had assists.
   const assists = groups(real.filter((r) => r.t.result === "Goal" && assisted(r)), (r) => name(r.t.assist, r.names.assist));
@@ -38,14 +43,16 @@ export function ShotStats({ rows, name }: { rows: ShotRow[]; name: (id: string, 
         </section>
         {byShooter}
         <section><h2>From your tags</h2><StatList stats={FILM.map((s) => ({ ...s, text: s.value(done) }))} /><p className="hint">Tap any number to see what it means.</p></section>
-        <Table title="By spot on the field" note="Left and right are as the shooter sees it, facing the cage. A wing is a sharp angle, more than 40 degrees off the middle, past 6 yards." head={["Spot", "Shooting %", "On-Goal %"]} rows={split(place)} />
-        <Table title="How he got it" head={["How", "Shooting %", "On-Goal %"]} rows={split((r) => r.t.how)} />
-        <Table title="Defender's stick" head={["Stick", "Shooting %", "On-Goal %"]} rows={split((r) => r.t.stick)} />
-        <Table title="By type of shot" note="One shot can be in more than one row." head={["Type", "Shooting %", "On-Goal %"]} rows={EXTRAS.map((x) => [x, done.filter((r) => r.t.extras.includes(x))] as const).filter(([, l]) => l.length).map(([x, l]) => line(x, l))} />
-        <Table title="By shooting hand" note="The top hand on his stick. If he shot one-handed, the hand on the stick." head={["Hand", "Shooting %", "On-Goal %"]} rows={split((r) => r.t.hand)} />
-        <Table title="By arm angle" head={["Arm angle", "Shooting %", "On-Goal %"]} rows={split((r) => r.t.arm)} />
-        <Table title="Settled or not" head={["Offense was", "Shooting %", "On-Goal %"]} rows={split((r) => r.t.setting)} />
-        <Table title="By situation" head={["Situation", "Shooting %", "On-Goal %"]} rows={split((r) => r.t.situation)} />
+        {split("Contested or not", "Contested", (r) => r.t.contested)}
+        {split("Feet set or on the run", "Feet", (r) => r.t.feet)}
+        {split("A or B shot", "Shot", (r) => r.t.grade)}
+        {split("By spot on the field", "Spot", place, "Left and right are as the shooter sees it, facing the cage. A wing is a sharp angle, more than 40 degrees off the middle, past 6 yards.")}
+        {split("How he got it", "How", (r) => r.t.how)}
+        {split("By shooting hand", "Hand", (r) => r.t.hand, "The top hand on his stick. If he shot one-handed, the hand on the stick.")}
+        {split("By arm angle", "Arm angle", (r) => r.t.arm)}
+        {types.length > 0 && <Table title="By type of shot" note="Only shots you marked. One shot can be in more than one row." head={["Type", "Shooting %", "On-Goal %"]} rows={types.map(([x, l]) => line(x, l))} />}
+        {split("Settled or not", "Offense was", (r) => r.t.setting)}
+        {split("By situation", "Situation", (r) => r.t.situation)}
       </>}
       {!done.length && byShooter}
     </>

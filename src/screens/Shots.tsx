@@ -4,7 +4,7 @@ import { Cage, Field } from "../Field";
 import { db } from "../lib/db";
 import { playerNumbers } from "../lib/faceoffs";
 import { loadPossessions } from "../lib/gamePlays";
-import { AFTER, ARMS, NO_ASSIST, assisted, EXTRAS, HANDS, HOW, RESULTS, SETTINGS, SITUATIONS, STICK, addShot, listShots, place, tagShot, yardsOut, type ShotRow } from "../lib/shots";
+import { AFTER, ARMS, CONTESTED, FEET, GRADES, NO_ASSIST, assisted, EXTRAS, HANDS, HOW, RESULTS, SETTINGS, SITUATIONS, addShot, listShots, place, tagShot, yardsOut, type ShotRow } from "../lib/shots";
 import { Notes, Numbers, RosterPick, Row, useTagger } from "../tagging";
 import type { Player, ShotTags } from "../types";
 import { Choice, ClockPad, Modal, ask, readClock } from "../ui";
@@ -48,6 +48,8 @@ export function Shots({ id }: { id: string }) {
   const [view, setView] = useState<"tag" | "stats">("tag");
   const [adding, setAdding] = useState(false);
   const [pick, setPick] = useState<{ title: string; run: (id: string) => void } | null>(null);
+  const [more, setMore] = useState(() => localStorage.getItem("shot-more") === "1");
+  const showMore = (x: boolean) => { setMore(x); localStorage.setItem("shot-more", x ? "1" : ""); }; // stays open or shut from shot to shot
   const waiting = useRef(""); // one just added, not in the list yet
   const rowRef = useRef<HTMLButtonElement>(null), form = useRef<HTMLDivElement>(null);
   const choose = (x: string) => { setPicked(x); localStorage.setItem(`shot-${id}`, x); };
@@ -92,7 +94,7 @@ export function Shots({ id }: { id: string }) {
   const who = (x: string, fallback: string) => (number(x) ? `#${number(x)}` : fallback || "?");
   /** Tapping a filled-in answer confirms it. Tapping your own answer again clears it. */
   const clears = (key: keyof ShotTags, v: string) => t[key] === v && own[key] !== undefined;
-  const one = (key: "hand" | "arm" | "how" | "stick" | "setting" | "situation" | "after", label: string, options: readonly (string | readonly [string, string])[]) =>
+  const one = (key: "contested" | "feet" | "grade" | "hand" | "arm" | "how" | "setting" | "situation" | "after", label: string, options: readonly (string | readonly [string, string])[]) =>
     options.map((o) => { const [v, text] = typeof o === "string" ? [o, o] : o; return <button key={v} aria-pressed={t[key] === v} onClick={() => { const c = clears(key, v); save(r, `${c ? "cleared " : ""}${label}: ${text}`, () => ({ [key]: c ? "" : v })); }}>{text}</button>; });
   const nextUp = [...rows.slice(rows.indexOf(r) + 1), ...rows.slice(0, rows.indexOf(r))].find((x) => x.real && !x.done);
   const takeOut = () => ask(r.source === "film" ? "Delete this shot? You can bring it back from the list." : "Take this shot out? It won't count in any of your shot numbers. The official sheet's count won't change. You can bring it back from the list.", r.source === "film" ? "Delete" : "Take it out", () => save(r, "not a shot", () => ({}), { notReal: true }));
@@ -101,7 +103,7 @@ export function Shots({ id }: { id: string }) {
   const assist = assisted(r) ? name(t.assist, r.names.assist) : "";
   const need = (what: string) => r.missing.includes(what);
 
-  const extra = (x: string) => { const on = t.extras.includes(x); return <button key={x} aria-pressed={on} onClick={() => save(r, `${on ? "cleared " : ""}${x}`, (now) => ({ extras: now.extras.includes(x) ? now.extras.filter((y) => y !== x) : [...now.extras, x] }))}>{x}</button>; };
+  const extra = (x: string, text = x) => { const on = t.extras.includes(x); return <button key={x} aria-pressed={on} onClick={() => save(r, `${on ? "cleared " : ""}${x}`, (now) => ({ extras: now.extras.includes(x) ? now.extras.filter((y) => y !== x) : [...now.extras, x] }))}>{text}</button>; };
 
   return (
     <div className="fit">
@@ -122,33 +124,35 @@ export function Shots({ id }: { id: string }) {
         <div className="detail form" key={r.id} ref={form}>
           <div className="formhead"><div><h2>{quarterName(r.period)}, {r.clock}: {name(t.shooter, r.names.shooter)}</h2>
             <p>{scored ? `Goal${assist ? `, assist by ${assist}` : ", no assist"}` : t.result || "The sheet doesn't say what happened"}. Score before it: Denver {r.score[0]}, {opponent} {r.score[1]}.{r.source === "film" ? " Not on the official sheet." : ""}</p>
-            {r.real && <p>{r.warnings.length ? <b className="warned">Something to check at the bottom.</b> : r.done ? "Everything is tagged." : r.missing.length ? `${r.missing.length} left. They have a dot.` : "Tap any answer to confirm it."}</p>}</div>
+            {r.real && <p>{r.warnings.length ? <b className="warned">Something to check at the bottom.</b> : r.done ? "Everything is tagged." : r.missing.length ? `${r.missing.length} left. They have a dot.` : "Tap any answer to confirm it."}{!r.missing.length && !t.situation && " A penalty may have been on. Mark the situation under Extra tags for Man-Up Shooting %."}</p>}</div>
             <button className="primary" disabled={!nextUp} onClick={() => nextUp && once("next", async () => choose(nextUp.id))}>{nextUp ? "Next shot" : done === real.length ? "All tagged" : "Last one"}</button></div>
           {!r.real ? <div className="warnbox"><p>You took this one out, so it isn't counted.</p><div className="actions"><button onClick={() => save(r, "counted again", () => ({}), { notReal: false })}>It was a shot</button></div></div> : <>
             <div className="shotform"><div className="spots">
               <div className={need("spot on the field") ? "need" : undefined}><span className="label">Where he shot from <small>{spot ? `${Math.round(yardsOut(spot.x, spot.y))} yards out. ${place(r).replace(/ \(.*/, "")}` : "Tap the field. Slide to adjust"}</small></span>
                 <Field label="Where he shot from" spot={spot} onSpot={(x, y) => save(r, `${Math.round(yardsOut(x, y))} yards out`, () => ({ x, y }))} /></div>
-              <div className="cagerow"><div className={need("spot in the cage") ? "need" : undefined}><span className="label">Where it went <small>{needCage ? "Shooter's view" : "Optional"}</small></span>
+              <div className={need("spot in the cage") ? "need" : undefined}><span className="label">Where it went <small>{needCage ? "Shooter's view" : "Optional"}</small></span>
                 <Cage value={t.cage} onPick={(v) => { const c = clears("cage", v); save(r, `${c ? "cleared " : ""}${v}`, () => ({ cage: c ? "" : v })); }} /></div>
-                <Row label="Top hand" need={need("top hand")}>{one("hand", "Hand", HANDS)}</Row></div>
-              <Row label="Defender's stick" need={need("defender's stick")}>{one("stick", "Stick", STICK)}</Row>
             </div><div className="answers">
-              <Row label="How he got it" need={need("how he got it")}>{one("how", "Got it", HOW.map((x) => [x, x === HOW[2] ? "GB or rebound" : x] as const))}</Row>
-              <Row label="Arm angle" need={need("arm angle")}>{one("arm", "Arm", ARMS)}</Row>
-              <Row label="Also" hint="Any that fit">{EXTRAS.filter((x) => x !== "Empty net").map(extra)}</Row>
-              <Row label="Offense was" need={need("settled or not")}>{one("setting", "Offense", SETTINGS)}</Row>
-              <Row label="Situation" need={need("situation")}>{one("situation", "Situation", SITUATIONS.map((x) => [x, x === "Both short" ? "Both a man down" : x] as const))}</Row>
-              {!scored && <Row label="Who got it after?" need={need("who got it after")}>{one("after", "Got it after", AFTER.map(([v, x]) => [v, v === "them" ? opponent : v === "us" ? "Denver" : x] as const))}</Row>}
+              <Row label="Contested?" need={need("contested or not")}>{one("contested", "Contested?", CONTESTED)}</Row>
+              <Row label="His feet" need={need("feet set or on the run")}>{one("feet", "Feet", FEET)}</Row>
+              <Row label="A or B shot" hint="Optional until it's defined">{one("grade", "Grade", GRADES)}</Row>
+              <Row label="Notes"><Notes value={t.notes} onSave={(notes) => add(() => tagShot(id, r, () => ({ notes })), "That note didn't save. Try again.")} /></Row>
+              <details open={more || !t.result}><summary onClick={(e) => { e.preventDefault(); if (t.result) showMore(!more); }}>Extra tags and fixes</summary>
+                <p className="hint">All optional. Skip any you don't want.</p>
+                <Row label="How he got it">{one("how", "Got it", HOW.map((x) => [x, x === HOW[2] ? "GB or rebound" : x] as const))}</Row>
+                <Row label="Top hand">{one("hand", "Hand", HANDS)}</Row>
+                <Row label="Arm angle">{one("arm", "Arm", ARMS)}</Row>
+                <Row label="Also" hint="Any that fit">{EXTRAS.map((x) => extra(x, x === "Empty net" ? "Nobody in goal" : x))}</Row>
+                <Row label="Offense was">{one("setting", "Offense", SETTINGS)}</Row>
+                <Row label="Situation">{one("situation", "Situation", SITUATIONS.map((x) => [x, x === "Both short" ? "Both a man down" : x] as const))}</Row>
+                {!scored && <Row label="Who got it after?">{one("after", "Got it after", AFTER.map(([v, x]) => [v, v === "them" ? opponent : v === "us" ? "Denver" : x] as const))}</Row>}
+                {scored && <Row label="Assist" hint={r.names.assist || r.official !== "Goal" ? undefined : "Starts with the official one"}><b>{assist || "No assist"}</b><button onClick={() => setPick({ title: "Who had the assist?", run: (p) => save(r, `Assist: ${who(p, "")}`, () => ({ assist: p })) })}>{assist ? "Change" : "Add one"}</button>{assist && <button onClick={() => save(r, "no assist", () => ({ assist: NO_ASSIST, before: "" }))}>No assist</button>}</Row>}
+                {assist && scored && <Row label="Pass before the assist"><b>{t.before && name(t.before)}</b><button onClick={() => setPick({ title: "Who threw the pass before the assist?", run: (p) => save(r, `Pass before: ${who(p, "")}`, () => ({ before: p })) })}>{t.before ? "Change" : "Choose player"}</button>{t.before && <button onClick={() => save(r, "cleared pass before", () => ({ before: "" }))}>Clear</button>}</Row>}
+                <Row label="Who shot it"><b>{name(t.shooter, r.names.shooter)}</b><button onClick={() => setPick({ title: "Who shot it?", run: (p) => save(r, `Shooter: ${who(p, "")}`, () => ({ shooter: p })) })}>Change</button></Row>
+                {(!scored || own.result !== undefined) && <Row label="What happened" need={need("result")} hint={r.official && `Official sheet says ${r.official.toLowerCase()}`}>{(r.official === "Goal" ? RESULTS : MISSES).map((x) => <button key={x} aria-pressed={t.result === x} onClick={() => { if (t.result !== x) { save(r, `Result: ${x}`, () => ({ result: x })); moving(); } }}>{x}</button>)}</Row>}
+              </details>
             </div></div>
-            <Row label="Notes"><Notes value={t.notes} onSave={(notes) => add(() => tagShot(id, r, () => ({ notes })), "That note didn't save. Try again.")} /></Row>
             {r.warnings.map((w) => <div className="warnbox" key={w.code}><p>{w.text}</p><div className="actions"><button onClick={() => save(r, "checked", () => ({}), { checked: [...(r.rec?.checked ?? []), w.code] })}>That's right</button></div></div>)}
-            <details open={!!(t.before || own.shooter || own.result || own.assist || !t.result || t.extras.includes("Empty net"))}><summary>Extra tags and fixes</summary>
-              {scored && <Row label="Assist" hint={r.names.assist || r.official !== "Goal" ? undefined : "Starts with the official one"}><b>{assist || "No assist"}</b><button onClick={() => setPick({ title: "Who had the assist?", run: (p) => save(r, `Assist: ${who(p, "")}`, () => ({ assist: p })) })}>{assist ? "Change" : "Add one"}</button>{assist && <button onClick={() => save(r, "no assist", () => ({ assist: NO_ASSIST, before: "" }))}>No assist</button>}</Row>}
-              {assist && scored && <Row label="Pass before the assist"><b>{t.before && name(t.before)}</b><button onClick={() => setPick({ title: "Who threw the pass before the assist?", run: (p) => save(r, `Pass before: ${who(p, "")}`, () => ({ before: p })) })}>{t.before ? "Change" : "Choose player"}</button>{t.before && <button onClick={() => save(r, "cleared pass before", () => ({ before: "" }))}>Clear</button>}</Row>}
-              <Row label="Nobody in goal">{extra("Empty net")}</Row>
-              <Row label="Who shot it"><b>{name(t.shooter, r.names.shooter)}</b><button onClick={() => setPick({ title: "Who shot it?", run: (p) => save(r, `Shooter: ${who(p, "")}`, () => ({ shooter: p })) })}>Change</button></Row>
-              {(!scored || own.result !== undefined) && <Row label="What happened" need={need("result")} hint={r.official && `Official sheet says ${r.official.toLowerCase()}`}>{(r.official === "Goal" ? RESULTS : MISSES).map((x) => <button key={x} aria-pressed={t.result === x} onClick={() => { if (t.result !== x) { save(r, `Result: ${x}`, () => ({ result: x })); moving(); } }}>{x}</button>)}</Row>}
-            </details>
             {!scored && <div className="formfoot"><button className="plain danger" onClick={takeOut}>{r.source === "film" ? "Delete this shot" : "This wasn't a shot"}</button></div>}
           </>}
         </div>
