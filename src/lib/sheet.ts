@@ -1,7 +1,7 @@
 import { COUNTS, type CountName, type Game, type Play, type Player, type Side } from "../types";
 import { NO_WING, gotIt, isViolation, result, type FaceoffRow } from "./faceoffs";
 import { countTotals, sum } from "./possessions";
-import { assisted, onGoal, place, yardsOut, type ShotRow } from "./shots";
+import { UNSURE, assisted, onGoal, place, yardsOut, type ShotRow } from "./shots";
 
 // Rows for the coach's DU Lacrosse Stats Google Sheet. The column order must match the Games and Faceoff Data tabs.
 
@@ -53,7 +53,7 @@ export function shotLines(rows: ShotRow[], game: Game, opponent: string, players
     return [
       gameLabel(opponent, game.date), opponent, r.period > 4 ? "OT" : String(r.period), String(r.number), r.clock, String(r.score[0]), String(r.score[1]), r.done ? "Yes" : "No",
       r.side === "us" ? "DU" : "Opponent", name(t.shooter, r.names.shooter), t.result, onGoal(r) ? "Yes" : "No", t.result === "Goal" && assisted(r) ? name(t.assist, r.names.assist) : "", name(t.before),
-      place(r), t.x === null ? "" : yardsOut(t.x, t.y!).toFixed(1), t.x === null ? "" : String(t.x), t.y === null ? "" : String(t.y), t.cage, t.how, t.arm, t.contested,
+      place(r), t.x === null ? "" : yardsOut(t.x, t.y!).toFixed(1), t.x === null ? "" : String(t.x), t.y === null ? "" : String(t.y), t.cage === UNSURE ? "" : t.cage, t.how, t.arm, t.contested,
       has("Bounce"), t.feet, t.grade, has("Inside finish"), has("Empty net"), t.setting, t.situation, t.result === "Goal" ? "" : t.after === "end" ? "Quarter ended" : t.after ? (t.after === r.side ? "Shooting team" : "Defense") : "",
       r.source === "sheet" ? "Yes" : "No", r.official, t.notes, t.hand,
     ];

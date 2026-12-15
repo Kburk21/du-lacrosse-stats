@@ -22,6 +22,8 @@ export const AFTER = [["us", "Us"], ["them", "Them"], ["end", "Quarter ended"]] 
 export const CAGE = ["High left", "High middle", "High right", "Middle left", "Middle", "Middle right", "Low left", "Low middle", "Low right"] as const;
 /** Where a miss went, around the outside. Saved in the same answer as the nine boxes (`cage`), since a shot only goes one place. */
 export const MISSES = ["Missed high", "Missed left", "Missed right"] as const;
+/** On cage, but film doesn't show where. Saved as the cage answer so the shot can be finished, and never counted in a box. */
+export const UNSURE = "Can't tell";
 export const isMiss = (spot: string) => (MISSES as readonly string[]).includes(spot);
 
 /* ---------- The field ---------- */
@@ -65,6 +67,11 @@ export interface ShotRow {
   rec?: Shot;
 }
 export const onGoal = (r: ShotRow) => r.t.result === "Goal" || r.t.result === "Saved";
+
+/** A goal or save with its box in the cage marked. */
+export const cageMarked = (r: ShotRow) => onGoal(r) && !!r.t.cage && !isMiss(r.t.cage) && r.t.cage !== UNSURE;
+/** What Quick spots asks for: where he shot from, and where it went if it was on cage. */
+export const needsMark = (t: ShotTags) => t.x === null || ((t.result === "Goal" || t.result === "Saved") && (!t.cage || isMiss(t.cage)));
 
 function needs(t: ShotTags, name: string) {
   const out: string[] = [];

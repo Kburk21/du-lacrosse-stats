@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
-import { Field, HeatLayer, ShotDot } from "../Field";
+import { Cage, Field, HeatLayer, ShotDot } from "../Field";
 import { groups, percent } from "../lib/counts";
 import { db } from "../lib/db";
 import { playerNumbers } from "../lib/faceoffs";
-import { BASIC, AREAS, HANDS, counts, loadShots, place, type ShotRow } from "../lib/shots";
+import { BASIC, AREAS, HANDS, cageMarked, counts, isMiss, needsMark, onGoal, UNSURE, loadShots, place, type ShotRow } from "../lib/shots";
 import { StatList, Table } from "../tagging";
 import type { Game } from "../types";
 import { niceDate, plural } from "../ui";
@@ -36,6 +36,15 @@ export function SeasonMap() {
   const rows = his.map((s) => s.r), players = groups(inGame, (s) => s.who);
   const line = (name: string, list: ShotRow[]) => [name, percent(counts.shooting(list)), percent(counts.onGoal(list))];
   const byArea = groups(marked, (s) => place(s.r)).sort((a, b) => AREAS.indexOf(a.name as never) - AREAS.indexOf(b.name as never));
+  // The cage: every goal or save with a box marked, whether or not the field spot is.
+  const onCage = picked.filter((s) => onGoal(s.r)), boxed = onCage.filter((s) => cageMarked(s.r)), inBox = (c: string) => boxed.filter((s) => s.r.t.cage === c);
+  const unsure = onCage.filter((s) => s.r.t.cage === UNSURE).length;
+  const busiest = Math.max(1, ...groups(boxed, (s) => s.r.t.cage).map((g) => g.rows.length)), wide = picked.filter((s) => s.r.t.result === "Missed"), wideMarked = wide.filter((s) => isMiss(s.r.t.cage));
+  const cell = (c: string) => {
+    if (isMiss(c)) { const n = wideMarked.filter((s) => s.r.t.cage === c).length; return n ? <b>{n}</b> : null; }
+    const list = inBox(c), goals = list.filter((s) => s.r.t.result === "Goal").length;
+    return list.length ? <span className="box"><b>{list.length}</b>{!show && <small>{plural(goals, "goal")}</small>}</span> : null;
+  };
   const what = show === "goal" ? "goal" : "shot";
   return (
     <>
@@ -51,6 +60,7 @@ export function SeasonMap() {
         </div>
         <div className="seasonmap">
           <div>
+            <h2>Where they came from</h2>
             <p className={spots.length < picked.length ? "warnbox" : "good"}><b>{spots.length} of {plural(picked.length, what)} {picked.length === 1 ? "has" : "have"} a spot.</b>{spots.length < picked.length && " The map only shows those. The official sheet doesn't say where shots came from, so spots come from film."}{hand && ` ${handed.length} of ${plural(his.length, "shot")} ${his.length === 1 ? "has" : "have"} a hand marked.`}</p>
             <Field label={`Season shot map, ${plural(spots.length, what)}`}>
               {dots ? [...spots].sort((a, b) => Number(a.r.t.result === "Goal") - Number(b.r.t.result === "Goal")).map((s) => <g key={s.r.id}><title>{`${s.who}, ${s.r.t.result}, ${label(s.game)}`}</title><ShotDot x={s.r.t.x!} y={s.r.t.y!} result={s.r.t.result} /></g>)
@@ -59,12 +69,16 @@ export function SeasonMap() {
             {dots ? <p className="legend"><span><svg viewBox="-1 -1 2 2"><ShotDot x={0} y={0} result="Goal" /></svg>Goal</span><span><svg viewBox="-1 -1 2 2"><ShotDot x={0} y={0} result="Saved" /></svg>Saved</span><span><svg viewBox="-1 -1 2 2"><ShotDot x={0} y={0} result="Missed" /></svg>Missed, pipe, blocked or not listed</span></p>
               : <p className="legend"><span>Fewer {what}s<i className="ramp" />More {what}s</span><span>Darkest = the busiest spot in this view</span></p>}
           </div>
-          <div>
-            <h2>Games to mark</h2>
-            <ul className="rows">{games.map((g) => { const list = all.filter((s) => s.game.id === g.id), n = list.filter((s) => s.r.t.x !== null).length; return list.length > 0 && (
-              <li key={g.id}><span><b>{label(g)}</b><br /><small>{niceDate(g.date)}. {n} of {list.length} have a spot</small></span><a className="button" href={`#/game/${g.id}/shots`} onClick={() => openQuick(g.id)}>{n === list.length ? "Open" : "Mark spots"}</a></li>); })}</ul>
+          <div className="cagemap">
+            <h2>Where they went</h2>
+            <p className={boxed.length + unsure < onCage.length ? "warnbox" : "good"}><b>{boxed.length} of {plural(onCage.length, show === "goal" ? "goal" : "shot")} on cage {onCage.length === 1 ? "has" : "have"} a box marked.</b>{unsure > 0 && ` You couldn't tell on ${unsure} more.`}</p>
+            <Cage show={cell} shade={(c) => (isMiss(c) ? 0 : inBox(c).length / busiest)} />
+            <p className="hint">As the shooter sees it. {show === "goal" ? "Each number is goals to that box." : show ? "Each number is saved shots to that box." : "The big number is shots on cage to that box, with how many were goals."} Darker means more {show === "goal" ? "goals" : "shots"} there.{wide.length > 0 && ` Outside the cage: misses that way (${wideMarked.length} of ${wide.length} marked).`}</p>
           </div>
         </div>
+        <h2>Games to mark</h2>
+        <ul className="rows gamelist">{games.map((g) => { const list = all.filter((s) => s.game.id === g.id), n = list.filter((s) => s.r.t.x !== null).length, on = list.filter((s) => onGoal(s.r)), todo = list.filter((s) => needsMark(s.r.t)).length; return list.length > 0 && (
+          <li key={g.id}><span><b>{label(g)}</b><br /><small>{niceDate(g.date)}<br />Field {n} of {list.length}, cage {on.filter((s) => s.r.t.cage && !isMiss(s.r.t.cage)).length} of {on.length}</small></span><a className="button" href={`#/game/${g.id}/shots`} onClick={() => openQuick(g.id)}>{todo ? "Mark shots" : "Open"}</a></li>); })}</ul>
         <Table title="By spot on the field" note="Only shots with a spot marked, so finish a game's spots before you trust its numbers. Left and right are as the shooter sees it, facing the cage." head={["Spot", "Shooting %", "On-Goal %"]} rows={byArea.map((g) => line(g.name, g.rows.map((s) => s.r)))} />
         <Table title="By shooting hand" note={`The top hand on his stick. ${handed.length} of ${plural(his.length, "shot")} ${his.length === 1 ? "has" : "have"} one marked, so finish a game before you trust its numbers.`} head={["Hand", "Shooting %", "On-Goal %"]} rows={HANDS.map((h) => [h, handed.filter((s) => s.r.t.hand === h).map((s) => s.r)] as const).filter(([, l]) => l.length).map(([h, l]) => line(h, l))} />
         <section><h2>{player || "Every shot"}{gameId ? ", this game" : ", all season"}</h2><p className="hint">From the official play-by-play, plus your fixes. These don't need a spot.</p><StatList stats={BASIC.map((s) => ({ ...s, text: s.value(rows) }))} /></section>

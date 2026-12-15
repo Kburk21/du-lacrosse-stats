@@ -4,7 +4,7 @@ import { Cage, Field } from "../Field";
 import { db } from "../lib/db";
 import { playerNumbers } from "../lib/faceoffs";
 import { loadPossessions } from "../lib/gamePlays";
-import { isMiss, AFTER, ARMS, CONTESTED, FEET, GRADES, NO_ASSIST, assisted, EXTRAS, HANDS, HOW, RESULTS, SETTINGS, SITUATIONS, addShot, listShots, place, tagShot, yardsOut, type ShotRow } from "../lib/shots";
+import { isMiss, UNSURE, needsMark, onGoal, AFTER, ARMS, CONTESTED, FEET, GRADES, NO_ASSIST, assisted, EXTRAS, HANDS, HOW, RESULTS, SETTINGS, SITUATIONS, addShot, listShots, place, tagShot, yardsOut, type ShotRow } from "../lib/shots";
 import { Notes, Numbers, RosterPick, Row, useTagger } from "../tagging";
 import type { Player, ShotTags } from "../types";
 import { Choice, ClockPad, Modal, ask, readClock } from "../ui";
@@ -47,30 +47,32 @@ function AddForm({ gameId, players, start, quarters, taken, onAdded, onClose }: 
   );
 }
 
-/** Just the spot on the field, one tap a shot, then straight on to the next. For filling in the season shot map fast. */
-function QuickSpots({ rows, name, opponent, onSpot, r, choose, last, onHand }: { onHand: (r: ShotRow, hand: string) => void; last?: string; rows: ShotRow[]; name: (id: string, fallback?: string) => string; opponent: string; onSpot: (r: ShotRow, x: number, y: number) => void; r: ShotRow; choose: (id: string) => void }) {
-  const real = rows.filter((x) => x.real), at = real.indexOf(r), left = real.filter((x) => x.t.x === null).length;
+/** Where he shot from, and where it went if it was on cage, then straight on to the next. For filling in the season shot map fast. */
+function QuickSpots({ rows, name, opponent, onSpot, r, choose, last, onHand, onCage }: { onCage: (r: ShotRow, c: string) => void; onHand: (r: ShotRow, hand: string) => void; last?: string; rows: ShotRow[]; name: (id: string, fallback?: string) => string; opponent: string; onSpot: (r: ShotRow, x: number, y: number) => void; r: ShotRow; choose: (id: string) => void }) {
+  const real = rows.filter((x) => x.real), at = real.indexOf(r), left = real.filter((x) => needsMark(x.t)).length, onCageShot = onGoal(r);
   const spot = r.t.x === null || r.t.y === null ? null : { x: r.t.x, y: r.t.y };
-  const after = nextWithoutSpot(real, r), skipTo = real[at + 1] ?? after;
+  const after = nextToMark(real, r), skipTo = after ?? real[at + 1], marked = !needsMark(r.t), boxLeft = onCageShot && needsMark({ ...r.t, x: 0 });
   return (
     <div className="quick">
       <div className="quickhead">
         <h2>{quarterName(r.period)}, {r.clock}</h2>
         <p className="who">{name(r.t.shooter, r.names.shooter)}</p>
         <p><b>{r.t.result || "The sheet doesn't say what happened. You can fix that under Tag"}</b>. Score before it: Denver {r.score[0]}, {opponent} {r.score[1]}.</p>
-        <Row label="Shooting hand" hint="Pick it before the spot. Optional">{HANDS.map((h) => <button key={h} aria-pressed={r.t.hand === h} onClick={() => onHand(r, h)}>{h}</button>)}</Row>
-        <p>{left ? `${left} of ${real.length} still need a spot.` : <>Every shot has a spot. <a href="#/map">See the shot map</a></>}</p>
-        <div className="actions"><button disabled={at <= 0} onClick={() => choose(real[at - 1].id)}>Back one</button><button disabled={!skipTo} onClick={() => skipTo && choose(skipTo.id)}>Skip</button>
-          {spot && after && <button className="primary" onClick={() => choose(after.id)}>Next without a spot</button>}</div>
+        <Row label="Shooting hand" hint="Pick first. Optional">{HANDS.map((h) => <button key={h} aria-pressed={r.t.hand === h} onClick={() => onHand(r, h)}>{h}</button>)}</Row>
+        <div className={boxLeft ? "wherewent left" : "wherewent"}><span className="label">Where it went <small>{onCageShot ? (spot && boxLeft ? "Now pick the box" : "Shooter's view") : r.t.result === "Missed" ? "Pick first. Optional" : "Optional"}</small></span>
+          <Cage value={r.t.cage} off={(c) => !!r.t.result && isMiss(c) !== (r.t.result === "Missed")} onPick={(c) => onCage(r, c)} />
+          {onCageShot && <button className="unsure" aria-pressed={r.t.cage === UNSURE} onClick={() => onCage(r, UNSURE)}>Can't tell where it went</button>}</div>
+        <div className="actions"><button disabled={at <= 0} onClick={() => choose(real[at - 1].id)}>Back one</button><button disabled={!skipTo} className={marked && after ? "primary" : undefined} onClick={() => skipTo && choose(skipTo.id)}>{marked ? (after ? "Next to mark" : "Next") : "Skip"}</button></div>
         {last && <p className="good" role="status">Last saved: {last}</p>}
-        <p className="hint">Then tap where he shot from. It saves and goes to the next shot. Wrong spot? Tap Undo at the top.</p>
+        <p>{left ? `${left} of ${real.length} left to mark.` : <>Every shot is marked. <a href="#/map">See the shot map</a></>}</p>
+        <p className="hint">{onCageShot ? "Pick the box, then the spot on the field. Then it goes to the next shot." : r.t.result === "Missed" ? "Pick high, left or right, then the spot on the field. The spot goes to the next shot." : "Tap where he shot from. Then it goes to the next shot."}</p>
       </div>
-      <Field label="Where he shot from" spot={spot} onSpot={(x, y) => onSpot(r, x, y)} />
+      <div className={spot ? "quickfield" : "quickfield left"}><Field label="Where he shot from" spot={spot} onSpot={(x, y) => onSpot(r, x, y)} /></div>
     </div>
   );
 }
 /** The next one down the list, then any skipped earlier. */
-const nextWithoutSpot = (real: ShotRow[], r: ShotRow) => { const i = real.indexOf(r); return [...real.slice(i + 1), ...real.slice(0, Math.max(0, i))].find((x) => x.t.x === null); };
+const nextToMark = (real: ShotRow[], r: ShotRow) => { const i = real.indexOf(r); return [...real.slice(i + 1), ...real.slice(0, Math.max(0, i))].find((x) => needsMark(x.t)); };
 
 export function Shots({ id }: { id: string }) {
   const [picked, setPicked] = useState(() => localStorage.getItem(`shot-${id}`) ?? "");
@@ -102,7 +104,7 @@ export function Shots({ id }: { id: string }) {
   useEffect(() => { rowRef.current?.scrollIntoView({ block: "nearest" }); form.current?.scrollTo(0, 0); }, [at, view]);
   // Opening Quick spots goes straight to a shot that needs one.
   const ready = !!rows.length;
-  useEffect(() => { if (view === "spots" && r && (r.t.x !== null || !r.real)) { const to = nextWithoutSpot(rows.filter((x) => x.real), r); if (to) choose(to.id); } }, [view, ready]);
+  useEffect(() => { if (view === "spots" && r && (!needsMark(r.t) || !r.real)) { const to = nextToMark(rows.filter((x) => x.real), r); if (to) choose(to.id); } }, [view, ready]);
   // Stay on the one being tagged, even once it's finished.
   useEffect(() => { if (at && at !== picked && !waiting.current) setPicked(at); }, [at, picked]);
 
@@ -113,7 +115,7 @@ export function Shots({ id }: { id: string }) {
   const save = (row: ShotRow, what: string, change: (t: ShotTags) => Partial<ShotTags>, extra = {}) =>
     once(row.id + what.replace("cleared ", ""), async () => remember(await tagShot(id, row, change, db, extra), `${row.number ? `Shot ${row.number}` : row.clock}: ${what}`, row.id));
   const header = (
-    <header className="slim stick"><a className="back" href={`#/game/${id}`}>Back to the game</a><h1>Our shots</h1><p>{view === "spots" ? `${real.filter((x) => x.t.x !== null).length} of ${real.length} have a spot` : `${done} of ${real.length} tagged`}</p>
+    <header className="slim stick"><a className="back" href={`#/game/${id}`}>Back to the game</a><h1>Our shots</h1><p>{view === "spots" ? `${real.filter((x) => !needsMark(x.t)).length} of ${real.length} marked` : `${done} of ${real.length} tagged`}</p>
       <div className="choices tabs"><button aria-pressed={view === "tag"} onClick={() => setView("tag")}>Tag</button><button aria-pressed={view === "spots"} onClick={() => setView("spots")}>Quick spots</button><button aria-pressed={view === "stats"} onClick={() => setView("stats")}>Stats</button></div>
       <span className="did" role="status">{view === "tag" && history[history.length - 1]?.done}</span>
       {view !== "stats" && <><button disabled={!history.length} onClick={undoLast}>Undo</button><button onClick={() => setAdding(true)}>Add a shot</button></>}</header>
@@ -125,10 +127,14 @@ export function Shots({ id }: { id: string }) {
   if (waiting.current) return <div className="fit">{header}</div>;
 
   if (view === "spots") {
-    const here = r.real && (found || r.t.x === null) ? r : real.find((x) => x.t.x === null) ?? real[0];
+    const here = r.real && (found || needsMark(r.t)) ? r : real.find((x) => needsMark(x.t)) ?? real[0];
     if (!here) return <div>{header}<p className="empty">No shots to mark.</p></div>;
-    const mark = (row: ShotRow, x: number, y: number) => { const fixing = row.t.x !== null, to = nextWithoutSpot(real, row); if (save(row, `${Math.round(yardsOut(x, y))} yards out`, () => ({ x, y })) && !fixing && to) { choose(to.id); moving(600); /* the second half of a double click must not mark the next shot */ } };
-    return <div className="fit">{header}<QuickSpots key="quick" last={history[history.length - 1]?.done} rows={rows} r={here} name={name} opponent={opponent} choose={choose} onHand={(row, h) => { const c = row.t.hand === h; save(row, `${c ? "cleared " : ""}Hand: ${h}`, () => ({ hand: c ? "" : h })); }} onSpot={mark} /></div>;
+    /** Moves on once a shot has everything Quick spots asks for. Fixing one that was already marked stays put. */
+    const mark = (row: ShotRow, what: string, patch: Partial<ShotTags>) => {
+      const to = nextToMark(real, row);
+      if (save(row, what, () => patch) && needsMark(row.t) && !needsMark({ ...row.t, ...patch }) && to) { choose(to.id); moving(600); /* the second half of a double click must not mark the next shot */ }
+    };
+    return <div className="fit">{header}<QuickSpots key="quick" last={history[history.length - 1]?.done} rows={rows} r={here} name={name} opponent={opponent} choose={(x) => once("step", async () => choose(x)) /* a double click moves one shot */} onHand={(row, h) => { const c = row.t.hand === h; save(row, `${c ? "cleared " : ""}Hand: ${h}`, () => ({ hand: c ? "" : h })); }} onSpot={(row, x, y) => mark(row, `${Math.round(yardsOut(x, y))} yards out`, { x, y })} onCage={(row, v) => { const c = row.t.cage === v; mark(row, `${c ? "cleared " : ""}${v}`, { cage: c ? "" : v }); }} /></div>;
   }
 
   const t = r.t, own = r.rec?.tags ?? {}, scored = t.result === "Goal";
@@ -176,7 +182,8 @@ export function Shots({ id }: { id: string }) {
               <div className={need("spot on the field") ? "need" : undefined}><span className="label">Where he shot from <small>{spot ? `${Math.round(yardsOut(spot.x, spot.y))} yards out. ${place(r).replace(/ \(.*/, "")}` : "Tap the field. Slide to adjust"}</small></span>
                 <Field label="Where he shot from" spot={spot} onSpot={(x, y) => save(r, `${Math.round(yardsOut(x, y))} yards out`, () => ({ x, y }))} /></div>
               <div className={need("spot in the cage") ? "need" : undefined}><span className="label">Where it went <small>{went}</small></span>
-                <Cage value={t.cage} off={off} onPick={(v) => { const c = clears("cage", v); save(r, `${c ? "cleared " : ""}${v}`, () => ({ cage: c ? "" : v })); }} /></div>
+                <Cage value={t.cage} off={off} onPick={(v) => { const c = clears("cage", v); save(r, `${c ? "cleared " : ""}${v}`, () => ({ cage: c ? "" : v })); }} />
+                {needCage && <button className="unsure" aria-pressed={t.cage === UNSURE} onClick={() => { const c = clears("cage", UNSURE); save(r, `${c ? "cleared " : ""}${UNSURE}`, () => ({ cage: c ? "" : UNSURE })); }}>Can't tell where it went</button>}</div>
             </div><div className="answers">
               <Row label="Contested?" hint="Someone on his gloves" need={need("contested or not")}>{one("contested", "Contested?", CONTESTED)}</Row>
               <Row label="His feet" need={need("feet set or on the run")}>{one("feet", "Feet", FEET)}</Row>

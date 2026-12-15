@@ -185,3 +185,9 @@ a.button { display: inline-flex; align-items: center; min-height: 48px; padding:
 .filters.left select { width: auto; flex: 1 1 150px; min-width: 0; max-width: 260px; } .filters.left .tabs { flex-wrap: nowrap; }
 @media (max-height: 760px) and (min-width: 821px) { .seasonmap .field-map { max-height: 60vh; } }
 .quick .tagrow { display: block; border: 0; padding: 4px 0; } .quick .tagrow .label small { display: inline; margin-left: 6px; } .quick .tagrow .chips button { flex: 1; }
+.seasonmap h2 { margin: 0 0 8px; } .cagemap .cage-grid { aspect-ratio: 10 / 8; } .cagemap .box { display: grid; justify-items: center; line-height: 1.15; } .cagemap .box b { font-size: 22px; } .cagemap .wide b { font-size: 18px; }
+.gamelist { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 8px; } .rows.gamelist li { border-width: 1px; border-radius: 12px; }
+.quick .actions { margin-top: 10px; } .quick { grid-template-columns: 300px minmax(0, 1fr); } .quick .cage-grid { aspect-ratio: 10 / 7; } .quick .need .label::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--crimson); margin-right: 6px; } .quick p { margin: 6px 0; }
+@media (max-width: 820px) { .quick { grid-template-columns: minmax(0, 1fr); } }
+.unsure { width: 100%; margin-top: 6px; min-height: 44px; } .quick .actions { margin-top: 12px; } .quick .left .goal-area, .quickfield.left .field-map { outline: 3px solid var(--crimson); outline-offset: 2px; border-radius: 10px; } .quickfield { padding: 5px; display: grid; justify-items: center; }
+@media (max-height: 740px) and (min-width: 821px) { .quick .field-map { height: calc(100dvh - 140px); } .quick .cage-grid { aspect-ratio: 10 / 6; } .quick .goal-area .high { min-height: 36px; } .quick .who { font-size: 20px; margin: 0; } .quick p { margin: 3px 0; } .quick .tagrow { padding: 0; } }

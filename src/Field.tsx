@@ -55,11 +55,14 @@ export function HeatLayer({ spots }: { spots: { x: number; y: number }[] }) {
   return url ? <><image href={url} x={LEFT} y="0" width={WIDE} height={DEEP} preserveAspectRatio="none" /><path className="lines" d="M10 0V35H50V0M5 35H55M5 15H27M33 15H55" /><circle className="lines" cx="30" cy="15" r="3" /><path className="cage" d="M29 15H31L30 12.7Z" /></> : null;
 }
 
+/** The same colours as the field's heat map, with white writing on the dark ones. */
+const shadeBox = (n: number) => { const [r, g, b] = heatColor(0.12 + 0.88 * n); return { background: `rgb(${[r, g, b].map(Math.round).join(" ")})`, color: n > 0.45 ? "#fff" : undefined }; };
+
 /** The nine boxes of the cage as the shooter sees it, with the misses around the outside. `off` greys out spots that don't fit the result. */
-export function Cage({ value, onPick, show, off }: { value?: string; onPick?: (c: string) => void; show?: (c: string) => ReactNode; off?: (c: string) => boolean }) {
+export function Cage({ value, onPick, show, off, shade }: { /** 0 to 1, how dark to colour a box. */ shade?: (c: string) => number; value?: string; onPick?: (c: string) => void; show?: (c: string) => ReactNode; off?: (c: string) => boolean }) {
   const cell = (c: string, className?: string, text?: string) => onPick
     ? <button key={c} className={className} aria-label={c} aria-pressed={value === c} disabled={off?.(c) && value !== c} onClick={() => onPick(c)}>{text}</button>
-    : <div key={c} className={className} aria-label={c}>{text && <small>{text}</small>}{show?.(c)}</div>;
+    : <div key={c} className={className} aria-label={c} style={shade?.(c) ? shadeBox(shade(c)) : undefined}>{text && <small>{text}</small>}{show?.(c)}</div>;
   return (
     <div className="goal-area" role="group" aria-label="Where the shot went">
       {cell(MISSES[0], "wide high", "Missed high")}{cell(MISSES[1], "wide", "Left")}
