@@ -78,7 +78,6 @@ function odd(t: ShotTags, p: Play | undefined, was: string) {
   if ((was === "Goal") !== (t.result === "Goal") && t.result) add("sheet", p ? `The official sheet says ${was === "Goal" ? "this was a goal" : `this was ${was.toLowerCase() || "not a goal"}`}, but you have it as ${t.result.toLowerCase()}. Check the film. You can fix it under Extra tags and fixes.` : "The official sheet doesn't have this goal, so it isn't in the score.");
   if (assisted && t.how === "Ground ball or rebound") add("assist", "You said he got it off a ground ball, but there's an assist on it. You can fix the assist under Extra tags and fixes.");
   if (t.result === "Goal" && !assisted && t.how === "Catch-and-shoot") add("noAssist", "You said catch-and-shoot, but there's no assist. You can add one under Extra tags and fixes.");
-  if (t.result === "Blocked" && t.contested === "Not contested") add("block", "This shot was blocked, but you said it wasn't contested.");
   if (t.x !== null && t.y !== null && yardsOut(t.x, t.y) > 20 && !t.extras.includes("Empty net")) add("far", `That's ${Math.round(yardsOut(t.x, t.y))} yards out. If nobody was in goal, mark it under Extra tags and fixes.`);
   if (p?.type === "goal" && !manUp && t.situation === "Man-up") add("notManUp", "You said man-up, but the official sheet doesn't mark this goal as man-up.");
   if (t.extras.includes("Inside finish") && t.x !== null && t.y !== null && yardsOut(t.x, t.y) > 10) add("inside", `You said inside finish, but the spot is ${Math.round(yardsOut(t.x, t.y))} yards out.`);
@@ -137,6 +136,7 @@ export function listShots(gameId: string, side: Side, views: PossessionView[], r
       ...blankShot, shooter: p?.playerId ?? "", assist: p?.type === "goal" ? p.otherId : "",
       situation: p?.manUp ? "Man-up" : penaltyOn(plays, b.period, b.clock) ? "" : "6v6",
       after: p && result !== "Goal" ? ballAfter(p, views[i], views[i + 1]) : "",
+      contested: tags.stick ? (tags.stick === "On his hands" ? "Contested" : "Not contested") : "", // the old stick question, by the coach's definition: someone on his gloves
       feet: tags.extras?.includes("On the run") ? "On the run" : "", // where it was tagged before it had its own question
       ...tags, result,
     };
@@ -185,7 +185,7 @@ export const BASIC: Stat<ShotRow>[] = [
 ];
 /** From finished shots only, because they need your tags. */
 export const FILM: Stat<ShotRow>[] = [
-  { id: "contested", name: "Contested Shot %", what: "How many of our shots were contested.", how: "Shots you marked contested ÷ shots.", why: "Lower is better. A high number means we're forcing shots.", value: (r) => percent(counts.contested(r)) },
+  { id: "contested", name: "Contested Shot %", what: "How often a defender was on the shooter's gloves.", how: "Contested shots ÷ shots. Contested means someone was on his gloves.", why: "Lower is better. A high number means we're forcing shots.", value: (r) => percent(counts.contested(r)) },
   { id: "feetSet", name: "Feet Set %", what: "How often the shooter had his feet set.", how: "Shots you marked feet set ÷ shots. The rest were on the run.", why: "Check it next to the Shooting % for each one to see which we finish better.", value: (r) => percent(tally(r, (x) => x.t.feet === "Feet set")) },
   { id: "aShots", name: "A Shot %", what: "How many of our shots were A shots.", how: "A shots ÷ shots you marked A or B. The coaches haven't defined A and B yet.", why: "Shows if we're getting the shots we want.", value: (r) => percent(tally(r, (x) => x.t.grade === "A shot", (x) => !!x.t.grade)) },
   { id: "gotBack", name: "Shots We Got Back", what: "When we shot and didn't score, how often we kept the ball.", how: "Shots we got back ÷ shots that didn't score. Left out: shots where the quarter ran out, and shots where nobody is marked as getting it.", why: "This is backing up the cage and chasing rebounds.", value: (r) => percent(counts.gotBack(r)) },

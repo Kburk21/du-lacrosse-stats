@@ -133,7 +133,7 @@ export function Shots({ id }: { id: string }) {
               <div className={need("spot in the cage") ? "need" : undefined}><span className="label">Where it went <small>{needCage ? "Shooter's view" : "Optional"}</small></span>
                 <Cage value={t.cage} onPick={(v) => { const c = clears("cage", v); save(r, `${c ? "cleared " : ""}${v}`, () => ({ cage: c ? "" : v })); }} /></div>
             </div><div className="answers">
-              <Row label="Contested?" need={need("contested or not")}>{one("contested", "Contested?", CONTESTED)}</Row>
+              <Row label="Contested?" hint="Someone on his gloves" need={need("contested or not")}>{one("contested", "Contested?", CONTESTED)}</Row>
               <Row label="His feet" need={need("feet set or on the run")}>{one("feet", "Feet", FEET)}</Row>
               <Row label="A or B shot" hint="Optional until it's defined">{one("grade", "Grade", GRADES)}</Row>
               <Row label="Notes"><Notes value={t.notes} onSave={(notes) => add(() => tagShot(id, r, () => ({ notes })), "That note didn't save. Try again.")} /></Row>
