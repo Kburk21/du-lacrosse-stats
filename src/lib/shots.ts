@@ -7,7 +7,9 @@ import type { PossessionView } from "./possessions";
 import { isTagged, removeAdded, saveTags } from "./tags";
 
 export const RESULTS = ["Goal", "Saved", "Missed", "Pipe", "Blocked"] as const;
-export const ARMS = ["Overhand", "Sidearm", "Underhand", "Other"] as const;
+export const ARMS = ["Overhand", "Sidearm", "Underhand", "Behind the back", "Shovel", "Other"] as const;
+/** The hand he shot with: the one at the top of the stick. */
+export const HANDS = ["Right", "Left"] as const;
 export const HOW = ["Dodging", "Catch-and-shoot", "Ground ball or rebound"] as const;
 export const EXTRAS = ["Bounce", "Time-and-room", "On the run", "Inside finish", "Empty net"] as const;
 export const STICK = ["On his hands", "In his lane", "Neither"] as const;
@@ -38,7 +40,7 @@ export function area(x: number, y: number): string {
 /* ---------- The list ---------- */
 
 export const blankShot: ShotTags = {
-  shooter: "", result: "", x: null, y: null, cage: "", arm: "", how: "", extras: [], stick: "", setting: "", situation: "", after: "", assist: "", before: "", notes: "",
+  shooter: "", result: "", x: null, y: null, cage: "", hand: "", arm: "", how: "", extras: [], stick: "", setting: "", situation: "", after: "", assist: "", before: "", notes: "",
 };
 export interface ShotRow {
   id: string;
@@ -64,7 +66,7 @@ function needs(t: ShotTags, name: string) {
   const need = (ok: unknown, what: string) => { if (!ok) out.push(what); };
   need(t.shooter || name, "shooter"); need(t.result, "result"); need(t.x !== null, "spot on the field");
   if (t.result === "Goal" || t.result === "Saved") need(t.cage, "spot in the cage");
-  need(t.how, "how he got it"); need(t.arm, "arm angle"); need(t.stick, "defender's stick");
+  need(t.how, "how he got it"); need(t.hand, "top hand"); need(t.arm, "arm angle"); need(t.stick, "defender's stick");
   need(t.setting, "settled or not"); need(t.situation, "situation");
   if (t.result !== "Goal") need(t.after, "who got it after");
   return out;

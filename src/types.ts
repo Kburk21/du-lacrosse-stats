@@ -130,6 +130,8 @@ export interface ShotTags {
   x: number | null; y: number | null;
   /** Which of the nine boxes, as the shooter sees it. */
   cage: string;
+  /** Right or Left: his top hand on this shot. */
+  hand: string;
   arm: string; how: string; extras: string[]; stick: string; setting: string; situation: string;
   /** Who got the ball when it didn't score. "end" = the quarter ran out. */
   after: Side | "end" | "";

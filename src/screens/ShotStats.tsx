@@ -42,6 +42,7 @@ export function ShotStats({ rows, name }: { rows: ShotRow[]; name: (id: string, 
         <Table title="How he got it" head={["How", "Shooting %", "On-Goal %"]} rows={split((r) => r.t.how)} />
         <Table title="Defender's stick" head={["Stick", "Shooting %", "On-Goal %"]} rows={split((r) => r.t.stick)} />
         <Table title="By type of shot" note="One shot can be in more than one row." head={["Type", "Shooting %", "On-Goal %"]} rows={EXTRAS.map((x) => [x, done.filter((r) => r.t.extras.includes(x))] as const).filter(([, l]) => l.length).map(([x, l]) => line(x, l))} />
+        <Table title="By shooting hand" note="The top hand on his stick. If he shot one-handed, the hand on the stick." head={["Hand", "Shooting %", "On-Goal %"]} rows={split((r) => r.t.hand)} />
         <Table title="By arm angle" head={["Arm angle", "Shooting %", "On-Goal %"]} rows={split((r) => r.t.arm)} />
         <Table title="Settled or not" head={["Offense was", "Shooting %", "On-Goal %"]} rows={split((r) => r.t.setting)} />
         <Table title="By situation" head={["Situation", "Shooting %", "On-Goal %"]} rows={split((r) => r.t.situation)} />

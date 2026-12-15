@@ -43,7 +43,7 @@ export function faceoffLines(rows: FaceoffRow[], game: Game, opponent: string, p
   });
 }
 
-export const SHOT_COLUMNS = 33;
+export const SHOT_COLUMNS = 34;
 /** One line per shot for the Shot Data tab. The Team column leaves room for the other team's shots later. */
 export function shotLines(rows: ShotRow[], game: Game, opponent: string, players: Player[]): string[][] {
   const who = new Map(players.map((p) => [p.id, `#${p.number} ${p.name}`]));
@@ -55,7 +55,7 @@ export function shotLines(rows: ShotRow[], game: Game, opponent: string, players
       r.side === "us" ? "DU" : "Opponent", name(t.shooter, r.names.shooter), t.result, onGoal(r) ? "Yes" : "No", t.result === "Goal" && assisted(r) ? name(t.assist, r.names.assist) : "", name(t.before),
       place(r), t.x === null ? "" : yardsOut(t.x, t.y!).toFixed(1), t.x === null ? "" : String(t.x), t.y === null ? "" : String(t.y), t.cage, t.how, t.arm, t.stick,
       ...EXTRAS.map((x) => (t.extras.includes(x) ? "Yes" : "No")), t.setting, t.situation, t.result === "Goal" ? "" : t.after === "end" ? "Quarter ended" : t.after ? (t.after === r.side ? "Shooting team" : "Defense") : "",
-      r.source === "sheet" ? "Yes" : "No", r.official, t.notes,
+      r.source === "sheet" ? "Yes" : "No", r.official, t.notes, t.hand,
     ];
   });
 }
