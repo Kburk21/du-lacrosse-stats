@@ -184,3 +184,4 @@ a.button { display: inline-flex; align-items: center; min-height: 48px; padding:
 .filters.left { justify-content: flex-start; align-items: center; }
 .filters.left select { width: auto; flex: 1 1 150px; min-width: 0; max-width: 260px; } .filters.left .tabs { flex-wrap: nowrap; }
 @media (max-height: 760px) and (min-width: 821px) { .seasonmap .field-map { max-height: 60vh; } }
+.quick .tagrow { display: block; border: 0; padding: 4px 0; } .quick .tagrow .label small { display: inline; margin-left: 6px; } .quick .tagrow .chips button { flex: 1; }

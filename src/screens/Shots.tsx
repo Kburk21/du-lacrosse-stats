@@ -48,7 +48,7 @@ function AddForm({ gameId, players, start, quarters, taken, onAdded, onClose }: 
 }
 
 /** Just the spot on the field, one tap a shot, then straight on to the next. For filling in the season shot map fast. */
-function QuickSpots({ rows, name, opponent, onSpot, r, choose, last }: { last?: string; rows: ShotRow[]; name: (id: string, fallback?: string) => string; opponent: string; onSpot: (r: ShotRow, x: number, y: number) => void; r: ShotRow; choose: (id: string) => void }) {
+function QuickSpots({ rows, name, opponent, onSpot, r, choose, last, onHand }: { onHand: (r: ShotRow, hand: string) => void; last?: string; rows: ShotRow[]; name: (id: string, fallback?: string) => string; opponent: string; onSpot: (r: ShotRow, x: number, y: number) => void; r: ShotRow; choose: (id: string) => void }) {
   const real = rows.filter((x) => x.real), at = real.indexOf(r), left = real.filter((x) => x.t.x === null).length;
   const spot = r.t.x === null || r.t.y === null ? null : { x: r.t.x, y: r.t.y };
   const after = nextWithoutSpot(real, r), skipTo = real[at + 1] ?? after;
@@ -58,11 +58,12 @@ function QuickSpots({ rows, name, opponent, onSpot, r, choose, last }: { last?: 
         <h2>{quarterName(r.period)}, {r.clock}</h2>
         <p className="who">{name(r.t.shooter, r.names.shooter)}</p>
         <p><b>{r.t.result || "The sheet doesn't say what happened. You can fix that under Tag"}</b>. Score before it: Denver {r.score[0]}, {opponent} {r.score[1]}.</p>
+        <Row label="Shooting hand" hint="Pick it before the spot. Optional">{HANDS.map((h) => <button key={h} aria-pressed={r.t.hand === h} onClick={() => onHand(r, h)}>{h}</button>)}</Row>
         <p>{left ? `${left} of ${real.length} still need a spot.` : <>Every shot has a spot. <a href="#/map">See the shot map</a></>}</p>
         <div className="actions"><button disabled={at <= 0} onClick={() => choose(real[at - 1].id)}>Back one</button><button disabled={!skipTo} onClick={() => skipTo && choose(skipTo.id)}>Skip</button>
           {spot && after && <button className="primary" onClick={() => choose(after.id)}>Next without a spot</button>}</div>
         {last && <p className="good" role="status">Last saved: {last}</p>}
-        <p className="hint">Tap where he shot from. It saves and goes to the next shot. Wrong spot? Tap Undo at the top.</p>
+        <p className="hint">Then tap where he shot from. It saves and goes to the next shot. Wrong spot? Tap Undo at the top.</p>
       </div>
       <Field label="Where he shot from" spot={spot} onSpot={(x, y) => onSpot(r, x, y)} />
     </div>
@@ -127,7 +128,7 @@ export function Shots({ id }: { id: string }) {
     const here = r.real && (found || r.t.x === null) ? r : real.find((x) => x.t.x === null) ?? real[0];
     if (!here) return <div>{header}<p className="empty">No shots to mark.</p></div>;
     const mark = (row: ShotRow, x: number, y: number) => { const fixing = row.t.x !== null, to = nextWithoutSpot(real, row); if (save(row, `${Math.round(yardsOut(x, y))} yards out`, () => ({ x, y })) && !fixing && to) { choose(to.id); moving(600); /* the second half of a double click must not mark the next shot */ } };
-    return <div className="fit">{header}<QuickSpots key="quick" last={history[history.length - 1]?.done} rows={rows} r={here} name={name} opponent={opponent} choose={choose} onSpot={mark} /></div>;
+    return <div className="fit">{header}<QuickSpots key="quick" last={history[history.length - 1]?.done} rows={rows} r={here} name={name} opponent={opponent} choose={choose} onHand={(row, h) => { const c = row.t.hand === h; save(row, `${c ? "cleared " : ""}Hand: ${h}`, () => ({ hand: c ? "" : h })); }} onSpot={mark} /></div>;
   }
 
   const t = r.t, own = r.rec?.tags ?? {}, scored = t.result === "Goal";
@@ -179,12 +180,12 @@ export function Shots({ id }: { id: string }) {
             </div><div className="answers">
               <Row label="Contested?" hint="Someone on his gloves" need={need("contested or not")}>{one("contested", "Contested?", CONTESTED)}</Row>
               <Row label="His feet" need={need("feet set or on the run")}>{one("feet", "Feet", FEET)}</Row>
+              <Row label="Shooting hand" hint="Top hand. Optional">{one("hand", "Hand", HANDS)}</Row>
               <Row label="A or B shot" hint="Optional until it's defined">{one("grade", "Grade", GRADES)}</Row>
               <Row label="Notes"><Notes value={t.notes} onSave={(notes) => add(() => tagShot(id, r, () => ({ notes })), "That note didn't save. Try again.")} /></Row>
               <details open={more || !t.result}><summary onClick={(e) => { e.preventDefault(); if (t.result) showMore(!more); }}>Extra tags and fixes</summary>
                 <p className="hint">All optional. Skip any you don't want.</p>
                 <Row label="How he got it">{one("how", "Got it", HOW.map((x) => [x, x === HOW[2] ? "GB or rebound" : x] as const))}</Row>
-                <Row label="Top hand">{one("hand", "Hand", HANDS)}</Row>
                 <Row label="Arm angle">{one("arm", "Arm", ARMS)}</Row>
                 <Row label="Also" hint="Any that fit">{EXTRAS.map((x) => extra(x, x === "Empty net" ? "Nobody in goal" : x))}</Row>
                 <Row label="Offense was">{one("setting", "Offense", SETTINGS)}</Row>

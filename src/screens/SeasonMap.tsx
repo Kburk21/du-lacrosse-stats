@@ -4,7 +4,7 @@ import { Field, HeatLayer, ShotDot } from "../Field";
 import { groups, percent } from "../lib/counts";
 import { db } from "../lib/db";
 import { playerNumbers } from "../lib/faceoffs";
-import { BASIC, AREAS, counts, loadShots, place, type ShotRow } from "../lib/shots";
+import { BASIC, AREAS, HANDS, counts, loadShots, place, type ShotRow } from "../lib/shots";
 import { StatList, Table } from "../tagging";
 import type { Game } from "../types";
 import { niceDate, plural } from "../ui";
@@ -16,7 +16,7 @@ const SHOW = [["", "All shots"], ["goal", "Goals only"], ["no", "Shots that didn
 
 /** Every shot from every game. The map uses any shot with a spot, even if the rest of it isn't tagged yet. */
 export function SeasonMap() {
-  const [season, setSeason] = useState(0), [gameId, setGame] = useState(""), [player, setPlayer] = useState(""), [show, setShow] = useState(""), [dots, setDots] = useState(false);
+  const [season, setSeason] = useState(0), [gameId, setGame] = useState(""), [player, setPlayer] = useState(""), [show, setShow] = useState(""), [hand, setHand] = useState(""), [dots, setDots] = useState(false);
   const data = useLiveQuery(async () => {
     const games = (await db.games.orderBy("date").toArray()).filter((g) => !g.deleted), names = new Map((await db.teams.toArray()).map((t) => [t.id, t.name]));
     const shots = (await Promise.all(games.map(async (game) => {
@@ -29,10 +29,11 @@ export function SeasonMap() {
   const seasons = [...new Set(data.games.map((g) => g.season))].sort((a, b) => b - a), year = seasons.includes(season) ? season : seasons[0];
   const games = data.games.filter((g) => g.season === year), all = data.shots.filter((s) => s.game.season === year);
   const label = (g: Game) => `${vs(g.site)} ${data.names.get(g.opponentId) ?? "Unknown team"}`;
-  const inGame = all.filter((s) => !gameId || s.game.id === gameId), mine = inGame.filter((s) => !player || s.who === player);
+  const inGame = all.filter((s) => !gameId || s.game.id === gameId), his = inGame.filter((s) => !player || s.who === player), mine = his.filter((s) => !hand || s.r.t.hand === hand);
+  const handed = his.filter((s) => s.r.t.hand);
   const picked = mine.filter((s) => !show || (s.r.t.result === "Goal") === (show === "goal"));
   const spots = picked.filter((s) => s.r.t.x !== null && s.r.t.y !== null), marked = mine.filter((s) => s.r.t.x !== null && s.r.t.y !== null);
-  const rows = mine.map((s) => s.r), players = groups(inGame, (s) => s.who);
+  const rows = his.map((s) => s.r), players = groups(inGame, (s) => s.who);
   const line = (name: string, list: ShotRow[]) => [name, percent(counts.shooting(list)), percent(counts.onGoal(list))];
   const byArea = groups(marked, (s) => place(s.r)).sort((a, b) => AREAS.indexOf(a.name as never) - AREAS.indexOf(b.name as never));
   const what = show === "goal" ? "goal" : "shot";
@@ -45,11 +46,12 @@ export function SeasonMap() {
           <select aria-label="Game" value={gameId} onChange={(e) => { setGame(e.target.value); setPlayer(""); }}><option value="">Every game</option>{games.map((g) => <option key={g.id} value={g.id}>{label(g)}, {niceDate(g.date)}</option>)}</select>
           <select aria-label="Player" value={player} onChange={(e) => setPlayer(e.target.value)}><option value="">Everyone</option>{players.map((p) => <option key={p.name} value={p.name}>{p.name} ({plural(p.rows.length, "shot")})</option>)}</select>
           <select aria-label="Which shots" value={show} onChange={(e) => setShow(e.target.value)}>{SHOW.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select>
+          <select aria-label="Shooting hand" value={hand} onChange={(e) => setHand(e.target.value)}><option value="">Either hand</option>{HANDS.map((h) => <option key={h} value={h}>{h} hand</option>)}</select>
           <div className="choices tabs"><button aria-pressed={!dots} onClick={() => setDots(false)}>Heat map</button><button aria-pressed={dots} onClick={() => setDots(true)}>Every shot</button></div>
         </div>
         <div className="seasonmap">
           <div>
-            <p className={spots.length < picked.length ? "warnbox" : "good"}><b>{spots.length} of {plural(picked.length, what)} {picked.length === 1 ? "has" : "have"} a spot.</b>{spots.length < picked.length && " The map only shows those. The official sheet doesn't say where shots came from, so spots come from film."}</p>
+            <p className={spots.length < picked.length ? "warnbox" : "good"}><b>{spots.length} of {plural(picked.length, what)} {picked.length === 1 ? "has" : "have"} a spot.</b>{spots.length < picked.length && " The map only shows those. The official sheet doesn't say where shots came from, so spots come from film."}{hand && ` ${handed.length} of ${plural(his.length, "shot")} ${his.length === 1 ? "has" : "have"} a hand marked.`}</p>
             <Field label={`Season shot map, ${plural(spots.length, what)}`}>
               {dots ? [...spots].sort((a, b) => Number(a.r.t.result === "Goal") - Number(b.r.t.result === "Goal")).map((s) => <g key={s.r.id}><title>{`${s.who}, ${s.r.t.result}, ${label(s.game)}`}</title><ShotDot x={s.r.t.x!} y={s.r.t.y!} result={s.r.t.result} /></g>)
                 : <HeatLayer spots={spots.map((s) => ({ x: s.r.t.x!, y: s.r.t.y! }))} />}
@@ -64,6 +66,7 @@ export function SeasonMap() {
           </div>
         </div>
         <Table title="By spot on the field" note="Only shots with a spot marked, so finish a game's spots before you trust its numbers. Left and right are as the shooter sees it, facing the cage." head={["Spot", "Shooting %", "On-Goal %"]} rows={byArea.map((g) => line(g.name, g.rows.map((s) => s.r)))} />
+        <Table title="By shooting hand" note={`The top hand on his stick. ${handed.length} of ${plural(his.length, "shot")} ${his.length === 1 ? "has" : "have"} one marked, so finish a game before you trust its numbers.`} head={["Hand", "Shooting %", "On-Goal %"]} rows={HANDS.map((h) => [h, handed.filter((s) => s.r.t.hand === h).map((s) => s.r)] as const).filter(([, l]) => l.length).map(([h, l]) => line(h, l))} />
         <section><h2>{player || "Every shot"}{gameId ? ", this game" : ", all season"}</h2><p className="hint">From the official play-by-play, plus your fixes. These don't need a spot.</p><StatList stats={BASIC.map((s) => ({ ...s, text: s.value(rows) }))} /></section>
         {!player && <Table title="By shooter" note="Every shot, with or without a spot." head={["Player", "Shooting %", "On-Goal %"]} rows={players.map((g) => line(g.name, g.rows.map((s) => s.r)))} />}
       </>}
