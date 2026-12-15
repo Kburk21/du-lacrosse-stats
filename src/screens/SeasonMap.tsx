@@ -1,14 +1,16 @@
 import { useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { Cage, Field, HeatLayer, ShotDot } from "../Field";
+import { Fold } from "../Fold";
 import { groups, percent } from "../lib/counts";
 import { db } from "../lib/db";
 import { playerNumbers } from "../lib/faceoffs";
-import { BASIC, AREAS, HANDS, cageMarked, counts, isMiss, needsMark, onGoal, UNSURE, loadShots, place, type ShotRow } from "../lib/shots";
+import { BASIC, AREAS, HANDS, cageMarked, counts, isMiss, needsMark, onGoal, UNSURE, loadShots, place, yardsOut, type ShotRow } from "../lib/shots";
 import { StatList, Table } from "../tagging";
 import type { Game } from "../types";
 import { niceDate, plural } from "../ui";
 import { vs } from "./Games";
+import { quarterName } from "./ImportPlays";
 import { openQuick } from "./Shots";
 
 interface SeasonShot { r: ShotRow; game: Game; who: string }
@@ -16,7 +18,7 @@ const SHOW = [["", "All shots"], ["goal", "Goals only"], ["no", "Shots that didn
 
 /** Every shot from every game. The map uses any shot with a spot, even if the rest of it isn't tagged yet. */
 export function SeasonMap() {
-  const [season, setSeason] = useState(0), [gameId, setGame] = useState(""), [player, setPlayer] = useState(""), [show, setShow] = useState(""), [hand, setHand] = useState(""), [dots, setDots] = useState(false);
+  const [season, setSeason] = useState(0), [gameId, setGame] = useState(""), [player, setPlayer] = useState(""), [show, setShow] = useState(""), [hand, setHand] = useState(""), [view, setView] = useState<"heat" | "dots" | "3d">("heat"), dots = view === "dots";
   const data = useLiveQuery(async () => {
     const games = (await db.games.orderBy("date").toArray()).filter((g) => !g.deleted), names = new Map((await db.teams.toArray()).map((t) => [t.id, t.name]));
     const shots = (await Promise.all(games.map(async (game) => {
@@ -38,6 +40,7 @@ export function SeasonMap() {
   const byArea = groups(marked, (s) => place(s.r)).sort((a, b) => AREAS.indexOf(a.name as never) - AREAS.indexOf(b.name as never));
   // The cage: every goal or save with a box marked, whether or not the field spot is.
   const onCage = picked.filter((s) => onGoal(s.r)), boxed = onCage.filter((s) => cageMarked(s.r)), inBox = (c: string) => boxed.filter((s) => s.r.t.cage === c);
+  const drawn = boxed.filter((s) => s.r.t.x !== null && s.r.t.y !== null);
   const unsure = onCage.filter((s) => s.r.t.cage === UNSURE).length;
   const busiest = Math.max(1, ...groups(boxed, (s) => s.r.t.cage).map((g) => g.rows.length)), wide = picked.filter((s) => s.r.t.result === "Missed"), wideMarked = wide.filter((s) => isMiss(s.r.t.cage));
   const cell = (c: string) => {
@@ -56,8 +59,13 @@ export function SeasonMap() {
           <select aria-label="Player" value={player} onChange={(e) => setPlayer(e.target.value)}><option value="">Everyone</option>{players.map((p) => <option key={p.name} value={p.name}>{p.name} ({plural(p.rows.length, "shot")})</option>)}</select>
           <select aria-label="Which shots" value={show} onChange={(e) => setShow(e.target.value)}>{SHOW.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select>
           <select aria-label="Shooting hand" value={hand} onChange={(e) => setHand(e.target.value)}><option value="">Either hand</option>{HANDS.map((h) => <option key={h} value={h}>{h} hand</option>)}</select>
-          <div className="choices tabs"><button aria-pressed={!dots} onClick={() => setDots(false)}>Heat map</button><button aria-pressed={dots} onClick={() => setDots(true)}>Every shot</button></div>
+          <div className="choices tabs"><button aria-pressed={view === "heat"} onClick={() => setView("heat")}>Heat map</button><button aria-pressed={dots} onClick={() => setView("dots")}>Every shot</button><button aria-pressed={view === "3d"} onClick={() => setView("3d")}>3D</button></div>
         </div>
+        {view === "3d" ? <div className="foldbox">
+          <Fold shots={drawn.map((s) => ({ id: s.r.id, x: s.r.t.x!, y: s.r.t.y!, box: s.r.t.cage, goal: s.r.t.result === "Goal", who: s.who, about: `${label(s.game)}, ${niceDate(s.game.date)}. ${quarterName(s.r.period)}, ${s.r.clock}. ${s.r.t.cage}, from ${plural(Math.round(yardsOut(s.r.t.x!, s.r.t.y!)), "yard")}.` }))} />
+          {onCage.length ? <p className={drawn.length + unsure < onCage.length ? "warnbox" : "good"}><b>{drawn.length} of {plural(onCage.length, show === "goal" ? "goal" : "shot")} on cage {drawn.length === 1 ? "is" : "are"} drawn.</b>{drawn.length + unsure < onCage.length && " A shot needs its field spot and its box on the cage, so mark the rest in Quick spots."}{unsure > 0 && ` You couldn't tell where ${unsure} went.`}</p> : <p className="empty">No shots on cage for this choice.</p>}
+          <p className="hint">Goals and saves only. The cage is drawn bigger than real so you can read it. We mark the box and not the exact spot, so shots are spread out inside each box. The lines join the two spots. They aren't the ball's real flight.</p>
+        </div> : <>
         <div className="seasonmap">
           <div>
             <h2>Where they came from</h2>
@@ -76,6 +84,7 @@ export function SeasonMap() {
             <p className="hint">As the shooter sees it. {show === "goal" ? "Each number is goals to that box." : show ? "Each number is saved shots to that box." : "The big number is shots on cage to that box, with how many were goals."} Darker means more {show === "goal" ? "goals" : "shots"} there.{wide.length > 0 && ` Outside the cage: misses that way (${wideMarked.length} of ${wide.length} marked).`}</p>
           </div>
         </div>
+        </>}
         <h2>Games to mark</h2>
         <ul className="rows gamelist">{games.map((g) => { const list = all.filter((s) => s.game.id === g.id), n = list.filter((s) => s.r.t.x !== null).length, on = list.filter((s) => onGoal(s.r)), todo = list.filter((s) => needsMark(s.r.t)).length; return list.length > 0 && (
           <li key={g.id}><span><b>{label(g)}</b><br /><small>{niceDate(g.date)}<br />Field {n} of {list.length}, cage {on.filter((s) => s.r.t.cage && !isMiss(s.r.t.cage)).length} of {on.length}</small></span><a className="button" href={`#/game/${g.id}/shots`} onClick={() => openQuick(g.id)}>{todo ? "Mark shots" : "Open"}</a></li>); })}</ul>

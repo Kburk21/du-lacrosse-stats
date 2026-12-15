@@ -1,5 +1,5 @@
 :root {
-  --crimson: #7a1f32; --ink: #23201d; --soft: #655f58; --line: #d8d2c8; --paper: #fff; --bg: #f4f2ee;
+  --crimson: #7a1f32; --goal: #1f5fbf; --saved: #c62828; --ink: #23201d; --soft: #655f58; --line: #d8d2c8; --paper: #fff; --bg: #f4f2ee;
   --good: #1f6b43; --warn: #8a5300; --warn-bg: #fdf1d8; --bad: #a3221b;
   font: 17px/1.4 -apple-system, system-ui, sans-serif; color: var(--ink); background: var(--bg);
   -webkit-text-size-adjust: 100%;
@@ -161,7 +161,7 @@ main:has(.fit) { flex: 1; min-height: 0; width: 100%; padding-top: 8px; padding-
 .field-map { display: block; width: 100%; aspect-ratio: 5 / 4; border-radius: 10px; -webkit-user-select: none; user-select: none; } .field-map.live { touch-action: none; cursor: crosshair; }
 .field-map .grass { fill: #eef3ea; } .field-map .lines { fill: none; stroke: #8da184; stroke-width: .25; } .field-map .cage { fill: none; stroke: var(--bad); stroke-width: .35; }
 .field-map .mark { font-size: 1.7px; fill: #64755c; text-anchor: middle; } .field-map .cross { stroke: var(--crimson); stroke-width: .12; opacity: .5; } .field-map .spot { fill: var(--crimson); stroke: #fff; stroke-width: .3; }
-.dot { stroke: var(--crimson); stroke-width: .3; fill: none; } .dot.goal { fill: var(--crimson); stroke: #fff; stroke-width: .15; } .dot.saved { stroke: #1f4f8a; fill: #fff; } .dot.miss { stroke: #4c463f; }
+.dot { stroke: var(--saved); stroke-width: .3; fill: none; } .dot.goal { fill: var(--goal); stroke: #fff; stroke-width: .15; } .dot.saved { stroke: var(--saved); fill: #fff; } .dot.miss { stroke: #4c463f; }
 .cage-grid { display: grid; grid-template-columns: repeat(3, 1fr); border: 4px solid var(--bad); border-bottom-width: 1px; border-radius: 4px 4px 0 0; aspect-ratio: 1; }
 .cage-grid > * { border: 1px solid var(--line); border-radius: 0; padding: 0; min-height: 0; background: #fff; display: grid; place-items: center; font-size: 15px; }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 18px; color: var(--soft); font-size: 15px; } .legend span { display: inline-flex; align-items: center; gap: 6px; } .legend svg { width: 18px; height: 18px; }
@@ -191,3 +191,10 @@ a.button { display: inline-flex; align-items: center; min-height: 48px; padding:
 @media (max-width: 820px) { .quick { grid-template-columns: minmax(0, 1fr); } }
 .unsure { width: 100%; margin-top: 6px; min-height: 44px; } .quick .actions { margin-top: 12px; } .quick .left .goal-area, .quickfield.left .field-map { outline: 3px solid var(--crimson); outline-offset: 2px; border-radius: 10px; } .quickfield { padding: 5px; display: grid; justify-items: center; }
 @media (max-height: 740px) and (min-width: 821px) { .quick .field-map { height: calc(100dvh - 140px); } .quick .cage-grid { aspect-ratio: 10 / 6; } .quick .goal-area .high { min-height: 36px; } .quick .who { font-size: 20px; margin: 0; } .quick p { margin: 3px 0; } .quick .tagrow { padding: 0; } }
+.foldbox { margin-top: 16px; } .foldbar { display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; } .foldnote { margin: 6px 0; min-height: 52px; max-width: none; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; } .foldnote .soft { color: var(--soft); }
+.key { display: inline-block; width: 14px; height: 14px; border-radius: 50%; margin-right: 7px; vertical-align: -2px; border: 3px solid var(--saved); background: #fff; } .key.goal { border-color: var(--goal); background: var(--goal); }
+.fold svg { display: block; width: 100%; height: min(calc(100dvh - 352px), 620px); min-height: 320px; background: #fbfaf7; border: 1px solid var(--line); border-radius: 12px; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; } .fold svg:active { cursor: grabbing; }
+.fold .grass { fill: #e6eee0; stroke: #b9c7b0; stroke-width: .15; } .fold .lines { fill: none; stroke: #8da184; stroke-width: .2; } .fold .mark { font-size: 1.9px; fill: #5d6f55; text-anchor: middle; }
+.fold .panel { fill: #fff; fill-opacity: .82; } .fold .boxes { fill: none; stroke: #b9b1a5; stroke-width: .12; } .fold .posts { fill: none; stroke: var(--ink); stroke-width: .5; stroke-linejoin: round; stroke-linecap: round; }
+.flight path { fill: none; stroke-width: .3; stroke-linecap: round; } .flight.lit path { stroke-width: .5; } .flight.goal { stroke: var(--goal); } .flight.saved { stroke: var(--saved); } .flight circle { stroke-width: .2; } .flight.goal circle { fill: var(--goal); } .flight.saved circle { fill: #fff; }
+@media (max-width: 1150px) { .foldbar, .foldbar .choices { gap: 6px; } .foldbar button { padding: 8px 9px; font-size: 15px; } }

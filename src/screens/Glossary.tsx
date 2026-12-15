@@ -8,11 +8,13 @@ const MAP = { id: "map", name: "Season shot map", what: "Where our shots came fr
 
 const CAGE_MAP = { id: "cageMap", name: "Where they went", what: "Which part of the cage our shots on cage went to.", how: "Each box counts our goals and saved shots that went there, and how many were goals. Darker means more shots there. The numbers outside the cage are misses you marked high, left or right. It's from the shooter's view.", why: "Shows if we keep shooting to the same spot, and which spots score. Goalies can learn our habits too." };
 
+const FOLD = { id: "fold", name: "3D", what: "The fold-up scout page: the field lies flat, the cage stands up, and a line joins where each shot came from to where it went.", how: "It draws goals (blue) and saved shots (red) that have both a field spot and a box on the cage. The cage is drawn bigger than real. Shots are spread out inside their box, and the lines aren't the ball's real flight.", why: "Shows which part of the cage we shoot at from each part of the field, and which of those shots go in." };
+
 export const Glossary = () => (
   <>
     <header className="top"><div><h1>Stat glossary</h1><p>Every number in the app. Tap one to see what it means.</p></div></header>
     <section><h2>Faceoffs</h2><StatList stats={[OFFICIAL, ...STATS]} /></section>
-    <section><h2>Season shot map</h2><StatList stats={[MAP, CAGE_MAP]} /></section>
+    <section><h2>Season shot map</h2><StatList stats={[MAP, CAGE_MAP, FOLD]} /></section>
     <section><h2>Our shots</h2><StatList stats={BASIC} /><p className="hint">The rest use only the shots you've finished tagging.</p><StatList stats={FILM} /></section>
   </>
 );
