@@ -1,7 +1,8 @@
-import { STATS, NO_WING, counts, gotIt, groups, officialWins, percent, type FaceoffRow, type Numbers } from "../lib/faceoffs";
+import { STATS, NO_WING, spotName, counts, gotIt, groups, officialWins, percent, type FaceoffRow, type Numbers } from "../lib/faceoffs";
 import type { Game, Player } from "../types";
 import { StatList, Table } from "../tagging";
 import { plural } from "../ui";
+import { Wheel } from "../Wheel";
 
 interface Data { game: Game; opponent: string; number: Numbers; us: Player[]; them: Player[] }
 
@@ -13,10 +14,13 @@ export function FaceoffStats({ rows, data }: { rows: FaceoffRow[]; data: Data })
   const changed = real.filter((r) => r.source === "sheet" && r.filmWinner !== r.winner).length;
   const name = (id: string) => { const p = [...us, ...them].find((x) => x.id === id); return p ? `#${p.number} ${p.name}` : ""; };
   const split = (key: (r: FaceoffRow) => string) => groups(done, key).map((g) => [g.name, percent(counts.toAttack(g.rows)), percent(counts.first(g.rows))]);
-  const most = (list: FaceoffRow[], key: (r: FaceoffRow) => string) => groups(list, key)[0]?.name ?? "–";
+  const most = (list: FaceoffRow[], key: (r: FaceoffRow) => string) => { const g = groups(list, key)[0]; return g ? `${g.name}, ${g.rows.length} of ${list.length}` : "–"; };
 
   const wing = (x: string) => (x === NO_WING ? "nobody" : number(x) && `#${number(x)}`);
-  const exits = (side: "us" | "them") => { const list = done.filter((r) => gotIt(r) === side && r.t.direction); return groups(list, (r) => r.t.direction).map((g) => [g.name, percent({ top: g.rows.length, of: list.length }), percent(counts.toAttack(g.rows))]); };
+  const exits = (side: "us" | "them") => { const list = done.filter((r) => gotIt(r) === side && r.t.out); return groups(list, (r) => spotName(r.t.out)).map((g) => [g.name, percent({ top: g.rows.length, of: list.length }), percent(counts.toAttack(g.rows))]); };
+
+  const wheel = (side: "us" | "them", title: string) => { const list = done.filter((r) => gotIt(r) === side && r.t.out); return <div><span className="label">{title} <small>{plural(list.length, "faceoff")}</small></span><Wheel label={title} counts={(s) => list.filter((r) => r.t.out === s).length} /></div>; };
+  const noSpot = done.filter((r) => !r.t.out && r.t.direction).length;
 
   return (
     <>
@@ -31,17 +35,22 @@ export function FaceoffStats({ rows, data }: { rows: FaceoffRow[]; data: Data })
         <section><h2>From your tags</h2>
           <StatList stats={STATS.map((s) => ({ ...s, text: s.value(done) }))} /><p className="hint">Tap any number to see what it means.</p></section>
         <Table title="Our FOGOs" head={["FOGO", "To attack", "First move", "Without their violations"]} rows={groups(done, (r) => name(r.t.fogo) || r.names.us).map((g) => [g.name, percent(counts.toAttack(g.rows)), percent(counts.first(g.rows)), percent(counts.noVio(g.rows))])} />
-        <Table title={`${opponent} FOGOs`} note="These are their numbers: how often they won the first move, and how often we didn't get it to our attack." head={["FOGO", "Won first move", "Kept it from our attack", "Top first move", "Ball usually goes"]}
+        <Table title={`${opponent} FOGOs`} note="These are their numbers: how often they won the first move, and how often we didn't get it to our attack. Our violations count as wins for them. Where the ball goes is from our view." head={["FOGO", "Won first move", "Kept it from our attack", "Top first move", "Top second move", "Ball usually goes"]}
           rows={groups(done, (r) => name(r.t.theirFogo) || r.names.them).map((g) => {
             const first = counts.first(g.rows), attack = counts.toAttack(g.rows);
-            return [g.name, percent({ top: first.of - first.top, of: first.of }), percent({ top: attack.of - attack.top, of: attack.of }), most(g.rows, (r) => r.t.theirMoves[0] ?? ""), most(g.rows.filter((r) => gotIt(r) === "them"), (r) => r.t.direction)];
+            return [g.name, percent({ top: first.of - first.top, of: first.of }), percent({ top: attack.of - attack.top, of: attack.of }), most(g.rows, (r) => r.t.theirMoves[0] ?? ""), most(g.rows, (r) => r.t.theirMoves[1] ?? ""), most(g.rows.filter((r) => gotIt(r) === "them"), (r) => spotName(r.t.out))];
           })} />
         <Table title="By wing call" head={["Call", "To attack", "First move"]} rows={split((r) => r.t.call)} />
         <Table title="By our wings" note="Draw wing first, then non-draw wing." head={["Wings", "To attack", "First move"]} rows={split((r) => (wing(r.t.draw) && wing(r.t.nonDraw) ? `${wing(r.t.draw)} and ${wing(r.t.nonDraw)}` : ""))} />
         <Table title="By our first move" head={["Move", "To attack", "First move"]} rows={split((r) => r.t.moves[0] ?? "")} />
         <Table title="When we went to a second move" head={["Moves", "To attack", "First move"]} rows={split((r) => (r.t.moves.length > 1 ? r.t.moves.join(", then ") : ""))} />
-        <Table title="Where the ball came out when we got it" note="As our FOGO sees it." head={["Direction", "How often", "To attack"]} rows={exits("us")} />
-        <Table title={`Where the ball came out when ${opponent} got it`} note="As their FOGO sees it. Use it to set your wings." head={["Direction", "How often", "To attack"]} rows={exits("them")} />
+        <Table title="By their first move" note="How we did against it." head={["Their move", "Got to our attack", "We won first move"]} rows={split((r) => r.t.theirMoves[0] || "Not tagged")} />
+        <Table title="When they went to a second move" note="How we did against it." head={["Their moves", "Got to our attack", "We won first move"]} rows={split((r) => (r.t.theirMoves.length > 1 ? r.t.theirMoves.join(", then ") : ""))} />
+        <section><h2>Where the ball came out</h2>
+          <p className="hint">Always from our view. Up is toward their goal. Darker means more often.{noSpot > 0 && ` ${plural(noSpot, "older faceoff")} left out until you tap a spot on the wheel.`}</p>
+          <div className="wheels">{wheel("us", "When we got it")}{wheel("them", `When ${opponent} got it`)}</div></section>
+        <Table title="Where the ball came out when we got it" note="From our view." head={["Direction", "How often", "To attack"]} rows={exits("us")} />
+        <Table title={`Where the ball came out when ${opponent} got it`} note="From our view. Shows where we got beat." head={["Direction", "How often", "Got to our attack"]} rows={exits("them")} />
         <Table title="How they ended" head={["Ending", "Faceoffs"]} rows={groups(done, (r) => r.t.outcome).map((g) => [g.name, percent({ top: g.rows.length, of: done.length })])} />
         <Table title="What they led to" head={["Next", "Faceoffs"]} rows={groups(done, (r) => r.t.next).map((g) => [g.name, percent({ top: g.rows.length, of: done.length })])} />
       </>}

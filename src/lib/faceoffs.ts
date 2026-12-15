@@ -11,8 +11,13 @@ export { groups, percent } from "./counts";
 export const CALLS = ["Colorado", "Kansas", "Montana", "Texas"] as const;
 export const CALL_NOTE: Record<string, string> = { Colorado: "Base", Kansas: "Box", Montana: "Double Up", Texas: "Double Behind" };
 export const MOVES = ["Clamp", "Rake", "Hand Grab", "Counter", "Shovel", "Reverse Shovel", "DTL", "Pinch and pop", "Jump", "Other"] as const;
-/** Left and Right aren't in the sheet's list. The coach asked for them here. */
-export const DIRECTIONS = ["Forward", "Back", "Left", "Right", "To wing", "Down the line", "To self"] as const;
+/** The wheel, clockwise from the top, then the middle. Always from our view, so Forward is toward their goal no matter who got the ball. */
+export const SPOTS = ["Forward", "Forward right", "Right", "Back right", "Back", "Back left", "Left", "Forward left", "To self"] as const;
+/** Plain words for the stats tables. "Back" alone reads wrong when the other team has it. */
+export const spotName = (s: string) => s.replace("Forward", "Toward their goal").replace("Back", "Toward our goal").replace("goal ", "goal, ");
+/** Answers from before the wheel were from the view of the team that got it, so theirs get turned around. "To wing" and "Down the line" don't say which way. */
+const TURN: Record<string, string> = { Forward: "Back", Back: "Forward", Left: "Right", Right: "Left", "To self": "To self" };
+const fromOld = (old: string, side: Side) => (old in TURN ? (side === "us" ? old : TURN[old]) : "");
 export const OUTCOMES = ["Clean win", "Won clamp - lost exit", "Scrum won", "Scrum lost", "Lost clamp", "Beat clean", "Violation (us)", "Violation (opp)"] as const;
 export const NEXT = ["Settled O", "Fast break for us", "Goal for", "FO Back Clear", "Settled D", "Fast break against", "Goal against", "Turnover", "Timeout"] as const;
 export const WHO = ["FOGO", "Draw Wing", "Non-Draw Wing", "Wings", "Whole Unit", "Other"] as const;
@@ -20,7 +25,7 @@ export const WING_TAGS = ["40", "45", "50", "55", "60", "Friction/Travel", "Powe
 export const NO_WING = "none";
 
 export const blankTags: FaceoffTags = {
-  fogo: "", theirFogo: "", draw: "", nonDraw: "", theirDraw: "", theirNonDraw: "", call: "", moves: [], theirMoves: [], first: "", direction: "",
+  fogo: "", theirFogo: "", draw: "", nonDraw: "", theirDraw: "", theirNonDraw: "", call: "", moves: [], theirMoves: [], first: "", out: "", direction: "",
   gbSide: "", gb: "", firstTry: "", chances: [], toAttack: "", outcome: "", next: "", on: "", won: "", wingTags: [], seconds: 0, notes: "",
 };
 
@@ -64,7 +69,7 @@ function needs(t: FaceoffTags) {
   const need = (ok: unknown, what: string) => { if (!ok) out.push(what); };
   need(t.call, "wing call"); need(t.draw && t.nonDraw, "our wings");
   if (!isViolation(t)) {
-    need(t.moves.length, "our move"); need(t.first, "first move"); need(t.direction, "direction");
+    need(t.moves.length, "our move"); need(t.first, "first move"); need(t.out || t.direction, "where the ball came out");
     need(t.firstTry, "first try"); need(t.firstTry === "N/A" || t.toAttack !== "Y" || t.gb, "ground ball");
   }
   need(t.toAttack, "to our attack"); need(t.outcome, "how it ended"); need(t.next, "what it led to");
@@ -135,18 +140,20 @@ export function listFaceoffs(gameId: string, views: PossessionView[], recs: Face
     const outcome = tags.outcome ?? (b.violation ? (b.violation === "us" ? "Violation (us)" : "Violation (opp)") : "");
     const t: FaceoffTags = {
       ...blankTags, fogo: p?.playerId ?? "", theirFogo: p?.otherId ?? "",
-      ...(p?.groundId && p.side ? { gbSide: p.side, gb: p.groundId } : {}),
+      // If he corrected the winner, the sheet's ground ball can't be trusted either.
+      ...(p?.groundId && p.side && (!tags.won || tags.won === p.side) ? { gbSide: p.side, gb: p.groundId } : {}),
       ...(outcome in VIOLATION ? { firstTry: "N/A", gbSide: "" as const, gb: "" } : GOES_WITH[outcome]),
       ...tags, outcome, ...VIOLATION[outcome],
     };
     const real = rec?.notReal === undefined ? b.real : !rec.notReal;
-    const missing = needs(t);
     // If the sheet gave them the win but we ended up with it, ours is the next possession.
     const at = b.view ? views.indexOf(b.view) : -1;
     const after = at < 0 ? undefined : views[at].pos.side === "us" ? views[at] : views[at + 1];
     const goalAfter = after?.pos.side === "us" && after.pos.period === b.period && after.end === "Goal";
     const warnings = odd(t);
     const filmWinner: Side | "" = outcome === "Violation (us)" ? "them" : outcome === "Violation (opp)" ? "us" : t.won || b.winner;
+    t.out = tags.out ?? fromOld(t.direction, gotIt({ t, filmWinner }));
+    const missing = needs(t);
     if (b.source === "sheet" && isViolation(t) && filmWinner !== b.winner) warnings.push({ code: "winner:" + outcome, text: `The official sheet gives this one to the team you say violated.` });
     if (t.next === "Goal for" && b.view && !goalAfter) warnings.push({ code: "goal", text: `You said it led to a goal for us, but the play-by-play has no Denver goal on that possession.` });
     return {
@@ -214,8 +221,8 @@ export function officialWins(rows: FaceoffRow[]) {
   return { official: tally(rows, (r) => r.winner === "us", (r) => r.source === "sheet"), film: tally(rows, (r) => r.filmWinner === "us", (r) => r.real && !!r.filmWinner) };
 }
 
-/** Who came up with the ball first, which is whose exit the direction describes. */
-export const gotIt = (r: FaceoffRow): Side => r.t.gbSide || r.filmWinner || (r.t.toAttack === "Y" ? "us" : "them");
+/** Who came up with the ball first, so the two teams' exits can be shown apart. */
+export const gotIt = (r: Pick<FaceoffRow, "t" | "filmWinner">): Side => r.t.gbSide || r.filmWinner || (r.t.toAttack === "Y" ? "us" : "them");
 
 /* ---------- Players ---------- */
 

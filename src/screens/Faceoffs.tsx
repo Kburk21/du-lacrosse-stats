@@ -3,12 +3,13 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { db } from "../lib/db";
 import { loadPossessions } from "../lib/gamePlays";
 import {
-  CALLS, CALL_NOTE, DIRECTIONS, MOVES, NEXT, NO_WING, OUTCOMES, WHO, WING_TAGS, addFaceoff, isViolation, listFaceoffs, playerNumbers, result, tagFaceoff,
+  CALLS, CALL_NOTE, MOVES, NEXT, NO_WING, OUTCOMES, WHO, WING_TAGS, addFaceoff, isViolation, listFaceoffs, playerNumbers, result, tagFaceoff,
   type FaceoffRow,
 } from "../lib/faceoffs";
 import { flip } from "../lib/possessions";
 import { Notes, RosterPick, Row, useTagger } from "../tagging";
 import type { FaceoffTags, Side } from "../types";
+import { Wheel } from "../Wheel";
 import { Choice, ClockPad, Modal, ask, plural, readClock } from "../ui";
 import { FaceoffStats } from "./FaceoffStats";
 import { quarterName } from "./ImportPlays";
@@ -118,10 +119,10 @@ export function Faceoffs({ id }: { id: string }) {
   const clears = (key: keyof FaceoffTags, v: string) => t[key] === v && own[key] !== undefined;
   const set = (what: string, patch: Partial<FaceoffTags>) => save(r, what, () => patch);
   /** One choice. Tapping it again clears it. */
-  const one = (key: "call" | "first" | "direction" | "firstTry" | "toAttack" | "outcome" | "next" | "on", label: string, options: readonly (string | readonly [string, string])[]) =>
+  const one = (key: "call" | "first" | "firstTry" | "toAttack" | "outcome" | "next" | "on", label: string, options: readonly (string | readonly [string, string])[]) =>
     options.map((o) => { const [v, text] = typeof o === "string" ? [o, o] : o; return <button key={v} aria-pressed={t[key] === v} onClick={() => save(r, `${clears(key, v) ? "cleared " : ""}${label}: ${text}`, () => ({ [key]: clears(key, v) ? "" : v }))}>{text}{key === "call" && <small className="under">{CALL_NOTE[v]}</small>}</button>; });
   /** Several, kept in the order they were tapped. */
-  const many = (key: "moves" | "theirMoves" | "wingTags" | "chances", label: string, options: readonly string[], show: (o: string) => ReactNode = (o) => o) =>
+  const many = (key: "moves" | "wingTags" | "chances", label: string, options: readonly string[], show: (o: string) => ReactNode = (o) => o) =>
     options.map((o) => { const n = t[key].indexOf(o); return <button key={o} aria-pressed={n >= 0} onClick={() => save(r, `${n >= 0 ? "cleared " : ""}${label}: ${key === "chances" ? who(o) : o}`, (now) => ({ [key]: now[key].includes(o) ? now[key].filter((x) => x !== o) : [...now[key], o] }))}>{n >= 0 && key !== "wingTags" && t[key].length > 1 && <i>{n + 1}</i>}{show(o)}</button>; });
 
   /** The players used most in a spot, then whoever is picked now. */
@@ -155,16 +156,22 @@ export function Faceoffs({ id }: { id: string }) {
   const takeOut = () => ask(r.source === "film" ? "Delete this faceoff? You can bring it back from the list." : "Take this one out? It won't count in any numbers. You can bring it back from the list.", r.source === "film" ? "Delete" : "Take it out", () => save(r, "not a faceoff", () => ({}), { notReal: true }));
   const bothWings = t.draw && t.nonDraw && !wings;
 
+  /** His first move, then his second. Tapping it again clears it, and clearing the first clears both. */
+  const theirMove = (n: 0 | 1) => MOVES.map((m) => { const c = t.theirMoves[n] === m; return <button key={m} aria-pressed={c} disabled={n === 1 && (!t.theirMoves[0] || m === t.theirMoves[0])} onClick={() =>
+    save(r, `${c ? "cleared " : ""}Their ${n ? "2nd" : "1st"}: ${m}`, ({ theirMoves: [first, ...rest] }) => ({ theirMoves: n ? (!first ? [] : c ? [first] : [first, m, ...rest.slice(1).filter((x) => x !== m)]) : c ? [] : [m, ...rest.filter((x) => x !== m)] }))}>{m}</button>; });
   const moveRows = <>
     <Row label="Our moves" hint="In order">{many("moves", "Our move", MOVES)}</Row>
-    <Row label="Their moves" hint="In order">{many("theirMoves", "Their move", MOVES)}</Row>
+    <Row label="Their first move">{theirMove(0)}</Row>
+    <Row label="Their second move" hint={t.theirMoves[0] ? "If he had one" : "Pick his first move first"}>{theirMove(1)}</Row>
   </>;
-  const ballRows = <>
-    <Row label="Ball came out" hint="As the team that got it sees it">{one("direction", "Direction", DIRECTIONS)}</Row>
+  const ballRows = <div className="ballout">
+    <div className={r.missing.includes("where the ball came out") ? "need" : undefined}><span className="label">Ball came out <small>{t.out || (t.direction ? `You had "${t.direction}". Tap the spot` : "From our view")}</small></span>
+      <Wheel label="Where the ball came out" value={t.out} onPick={(v) => { const c = clears("out", v); save(r, `${c ? "cleared " : ""}Ball: ${v}`, () => (c ? { out: "", direction: "" } : { out: v })); }} /></div>
+    <div>
     <Row label="Our chances" hint="In order, optional">{many("chances", "Chance", [...new Set([...onField, ...t.chances])], face)}<button onClick={() => setPick({ title: "Who had a chance at the ground ball?", sides: ["us"], run: (_, p) => save(r, `Chance: ${who(p)}`, (now) => ({ chances: [...now.chances.filter((x) => x !== p), p] })) })}>More</button></Row>
     <Row label="Who got it">{gbOurs.map(gb("us"))}{gbTheirs.map(gb("them"))}<button onClick={() => setPick({ title: "Who got the ground ball?", sides: ["us", "them"], run: (side, p) => set(`Ground ball: ${who(p)}`, { gb: p, gbSide: side }) })}>More</button></Row>
     <Row label="First try?" hint="Whoever got it">{one("firstTry", "First try", [...YES_NO, ["N/A", "No ground ball"]])}</Row>
-  </>;
+    </div></div>;
   if (waiting.current) return <div className="fit">{header}</div>;
 
   return (

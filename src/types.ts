@@ -87,6 +87,9 @@ export interface FaceoffTags {
   moves: string[]; theirMoves: string[];
   /** Did we win the first move? Y or N. */
   first: string;
+  /** One of SPOTS: where the ball came out, always from our view. */
+  out: string;
+  /** The old question, from the view of whoever got it. Not asked any more, but older faceoffs have it. */
   direction: string;
   gbSide: Side | ""; gb: string;
   /** Y, N, or N/A when there was no ground ball. */
