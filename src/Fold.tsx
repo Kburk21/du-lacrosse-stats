@@ -8,7 +8,7 @@ const FLY = 900, HOLD = 450; // thousandths of a second for each shot when playi
 
 /** The paper scout, folded up: the field lies flat, the cage stands, and a line joins where each shot came from to where it went. */
 export function Fold({ shots }: { shots: FoldShot[] }) {
-  const [look, setLook] = useState<Look>(VIEWS[0][1]), [on, setOn] = useState(""), [play, setPlay] = useState<{ i: number; t: number } | null>(null);
+  const [look, setLook] = useState<Look>(VIEWS[0][1]), [on, setOn] = useState(""), [zoom, setZoom] = useState(1), [play, setPlay] = useState<{ i: number; t: number } | null>(null);
   const box = useRef<SVGSVGElement>(null), drag = useRef<{ x: number; y: number; look: Look; moved: boolean } | null>(null), glide = useRef(0);
   const key = shots.map((s) => `${s.id}${s.x},${s.y}${s.box}${s.goal}`).join();
 
@@ -45,7 +45,9 @@ export function Fold({ shots }: { shots: FoldShot[] }) {
     return () => cancelAnimationFrame(id);
   }, [playing, lines]);
 
-  const see = fitted(look, VB[2] - 4, VB[3] - 3);
+  const whole = fitted(look, VB[2] - 4, VB[3] - 3), [cx, cy] = whole([0, BIG.high / 2, 2]), pull = 1 - (zoom - 1) / (ZOOMS[ZOOMS.length - 1] - 1);
+  /** Zooming in closes in on the cage. */
+  const see = (p: Spot): [number, number] => { const [x, y] = whole(p); return [(x - cx) * zoom + cx * pull, (y - cy) * zoom + cy * pull]; };
   const flat = (p: Spot) => see(p).map((n) => n.toFixed(2)).join(" ");
   const draw = (pts: Spot[], close = false) => `M${pts.map(flat).join("L")}${close ? "Z" : ""}`;
   const g = (x: number, y: number) => onGround(x, y);
@@ -82,7 +84,7 @@ export function Fold({ shots }: { shots: FoldShot[] }) {
     if (!part.length) return null;
     const end = see(pts[cut]), start = see(pts[0]), lit = chosen?.id === s.id;
     return <g key={s.id} className={`flight ${s.goal ? "goal" : "saved"}${lit ? " lit" : ""}`} opacity={lit ? 1 : chosen ? Math.min(faint, play ? 0.45 : 0.18) : faint}>
-      <path d={draw(part)} />{(under || !cross) && <circle className="from" cx={start[0]} cy={start[1]} r={lit ? 0.5 : 0.35} />}{!(under && cut > cross) && <circle className="end" cx={end[0]} cy={end[1]} r={lit ? 1.1 : 0.75} />}</g>;
+      <path d={draw(part)} />{(under || !cross) && <circle className="from" cx={start[0]} cy={start[1]} r={lit ? 0.45 : 0.3} />}{!(under && cut > cross) && <circle className="end" cx={end[0]} cy={end[1]} r={lit ? 0.8 : 0.5} />}</g>;
   });
   return (
     <div className="fold">
@@ -93,6 +95,7 @@ export function Fold({ shots }: { shots: FoldShot[] }) {
       </div>
       <p className="foldnote" role={play ? undefined : "status"}>{chosen ? <span><i className={chosen.goal ? "key goal" : "key saved"} /><b>{chosen.who}, {chosen.goal ? "goal" : "saved"}.</b> {chosen.about}{play && ` (${play.i + 1} of ${lines.length})`}</span>
         : <><span><i className="key goal" />{plural(goals, "goal")}</span><span><i className="key saved" />{shots.length - goals} saved</span><span className="soft">Drag to spin or tilt it. Tap a line to see whose shot it was. Small dot = where he shot. Big dot = where it went.</span></>}</p>
+      <div className="foldpic"><div className="zoom"><button aria-label="Zoom in" disabled={zoom === ZOOMS[ZOOMS.length - 1]} onClick={() => setZoom(ZOOMS[ZOOMS.indexOf(zoom) + 1])}>+</button><button aria-label="Zoom out" disabled={zoom === 1} onClick={() => setZoom(ZOOMS[ZOOMS.indexOf(zoom) - 1])}>−</button></div>
       <svg ref={box} viewBox={VB.join(" ")} role="img" aria-label={`${plural(shots.length, "shot")} on cage, ${plural(goals, "goal")}, drawn from the field to the cage`}
         onPointerDown={(e) => { if (!e.isPrimary || e.button) return; e.currentTarget.setPointerCapture(e.pointerId); cancelAnimationFrame(glide.current); drag.current = { x: e.clientX, y: e.clientY, look, moved: false }; }}
         onPointerMove={(e) => { const d = drag.current; if (!d || !e.isPrimary) return; const dx = e.clientX - d.x, dy = e.clientY - d.y; if (!d.moved && Math.hypot(dx, dy) < 6) return; d.moved = true;
@@ -107,11 +110,12 @@ export function Fold({ shots }: { shots: FoldShot[] }) {
         <path className="boxes" d={[1, 2].map((n) => draw([[-half + (n * wide) / 3, 0, 0], [-half + (n * wide) / 3, high, 0]]) + draw([[-half, (n * high) / 3, 0], [half, (n * high) / 3, 0]])).join("")} />
         <path className="posts" d={draw([[-half, 0, 0], [-half, high, 0], [half, high, 0], [half, 0, 0]])} />
         {flights(false)}
-      </svg>
+      </svg></div>
     </div>
   );
 }
 /** The same direction as `to`, reached the short way around. */
 const nearest = (from: number, to: number) => from + ((((to - from + 180) % 360) + 360) % 360) - 180;
+const ZOOMS = [1, 1.6, 2.5];
 /** The slice of the drawing on screen: left, top, width, height. */
 const VB = [-50, -22, 100, 44];

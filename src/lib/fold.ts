@@ -7,8 +7,8 @@ export type Spot = [x: number, up: number, out: number];
 export interface Look { turn: number; tilt: number }
 
 /** The cage is drawn much bigger than real (2 yards), like on the paper scout, so you can read it. */
-export const BIG = { wide: 22, high: 17 };
-const FAR = 75, MIDDLE: Spot = [0, 5, 4];
+export const BIG = { wide: 9, high: 9 };
+const FAR = 75, MIDDLE: Spot = [0, 3, 4];
 
 export const onGround = (x: number, y: number): Spot => [x - GOAL.x, 0, y - GOAL.y];
 
@@ -43,6 +43,6 @@ export function path(from: Spot, to: Spot, steps = 16): Spot[] {
   return Array.from({ length: steps + 1 }, (_, k) => {
     const t = k / steps;
     if (from[2] >= 0.5) return curve(from, half, to, t);
-    return t <= 0.5 ? curve(from, [wide, to[1] * 0.1, from[2] / 2], post, t * 2) : curve(post, [wide, to[1] * 0.7, 8], to, t * 2 - 1);
+    return t <= 0.5 ? curve(from, [wide, to[1] * 0.1, from[2] / 2], post, t * 2) : curve(post, [wide, to[1] * 0.7, 5], to, t * 2 - 1);
   });
 }
