@@ -5,7 +5,7 @@ import { Fold } from "../Fold";
 import { groups, percent, tally } from "../lib/counts";
 import { db } from "../lib/db";
 import { addScout, goalieRows, readScout, saveGoalie, type ScoutFile, type ScoutRow } from "../lib/scout";
-import { AREAS, FEET, HANDS, HOW, UNSURE, cageMarked, needsMark, place, tagShot, yardsOut } from "../lib/shots";
+import { AREAS, BOUNCE, FEET, HANDS, HOW, UNSURE, cageMarked, needsMark, place, tagShot, yardsOut } from "../lib/shots";
 import { Row, Table, useTagger } from "../tagging";
 import type { ScoutGoalie, ShotTags } from "../types";
 import { niceDate, plural } from "../ui";
@@ -85,8 +85,9 @@ export function GoaliePage({ id }: { id: string }) {
   const [tab, setTab] = useState<Tab>(() => (localStorage.getItem(`goalie-tab-${id}`) as Tab) || "mark");
   const go = (t: Tab) => { setTab(t); localStorage.setItem(`goalie-tab-${id}`, t); };
   const [picked, setPicked] = useState(() => localStorage.getItem(`goalie-${id}`) ?? "");
+  const lastStep = useRef(0);
   const choose = (x: string) => { setPicked(x); localStorage.setItem(`goalie-${id}`, x); };
-  const { once, remember, undoLast, moving, history } = useTagger(`goalie-${id}`, choose);
+  const { once, remember, undoLast, history } = useTagger(`goalie-${id}`, choose);
   const data = useLiveQuery(async () => {
     const g = await db.scoutGoalies.get(id);
     return g && !g.deleted ? { g, rows: await goalieRows(g) } : null;
@@ -106,35 +107,43 @@ export function GoaliePage({ id }: { id: string }) {
   if (tab === "map" || !r) return <div>{header}<GoalieMaps g={g} rows={rows} /></div>;
 
   /** The double-tap guard goes by the question, so a second tap can't clear what the first one picked. */
+  /** Pins the goal being marked, so finishing it can't swap the page to the next one that needs marking. */
+  const stay = (row: ScoutRow) => { if (picked !== row.r.id) choose(row.r.id); };
   const saveTag = (row: ScoutRow, what: string, patch: Partial<ShotTags>) =>
-    once(row.r.id + Object.keys(patch).join(), async () => remember(await tagShot(row.gameId, row.r, () => patch), `${vsAt(row)}, ${row.r.clock}: ${what}`, row.r.id));
-  /** Moves on once a goal has its field spot and its box. Fixing one that was already marked stays put. */
-  const mark = (row: ScoutRow, what: string, patch: Partial<ShotTags>) => {
-    const to = nextToMark(rows, row);
-    if (saveTag(row, what, patch) && needsMark(row.r.t) && !needsMark({ ...row.r.t, ...patch }) && to) { choose(to.r.id); moving(600); }
+    stay(row) ?? once(row.r.id + Object.keys(patch).join(), async () => remember(await tagShot(row.gameId, row.r, () => patch), `${vsAt(row)}, ${row.r.clock}: ${what}`, row.r.id));
+  /** Stays on this goal after the box or spot (the coach asked, Dec 17, 2026). Next to mark moves on. */
+  const mark = (row: ScoutRow, what: string, patch: Partial<ShotTags>) => { saveTag(row, what, patch); };
+  /** Bounce is saved in extras ("Bounce" or "No bounce"), the same place our own shot tagging keeps it. */
+  const bounce = (row: ScoutRow, v: "Bounce" | "No bounce") => {
+    const on = row.r.t.extras.includes(v); stay(row);
+    once(row.r.id + "bounce", async () => remember(await tagShot(row.gameId, row.r, (now) => ({ extras: [...now.extras.filter((x) => !BOUNCE.includes(x)), ...(now.extras.includes(v) ? [] : [v])] })), `${vsAt(row)}, ${row.r.clock}: ${on ? "cleared bounce" : v === "Bounce" ? "bounce shot" : "not a bounce"}`, row.r.id));
   };
   const toggle = (row: ScoutRow, key: "hand" | "feet" | "how", v: string, what: string) => saveTag(row, row.r.t[key] === v ? `cleared ${what}` : `${what} ${v}`, { [key]: row.r.t[key] === v ? "" : v });
   const at = rows.indexOf(r), after = nextToMark(rows, r), skipTo = after ?? rows[at + 1], done = !needsMark(r.r.t);
+  /** Moving on ignores taps for a moment, so a late extra tap can't Skip the goal it just landed on. */
+  const step = () => { if (!skipTo || Date.now() - lastStep.current < 700) return; lastStep.current = Date.now(); once("step", async () => choose(skipTo.r.id)); };
   const t = r.r.t, spot = t.x === null || t.y === null ? null : { x: t.x, y: t.y }, boxLeft = !t.cage;
   const game = rows.filter((x) => x.gameId === r.gameId);
   return (
     <div className="fit">{header}
-      <div className="quick">
+      <div className="quick goalieq">
         <div className="quickhead">
           <h2>{vsAt(r)}, {niceDate(r.date)}</h2>
           <p className="who">{quarterName(r.r.period)}, {r.r.clock || "no clock time"}{r.r.t.situation === "Man-up" ? ", their man-up (he was man-down)" : ""}</p>
           <p>Goal by <b>{r.ours ? "Denver's " : ""}{r.r.names.shooter || "Unknown"}</b>{r.r.names.assist ? `, assist ${r.r.names.assist}` : ", no assist"}. Goal {game.indexOf(r) + 1} of {game.length} on him this game.</p>
-          <div className="actions"><select aria-label="Go to a game" value={r.gameId} onChange={(e) => { const l = rows.filter((x) => x.gameId === e.target.value); const to = l.find((x) => needsMark(x.r.t)) ?? l[0]; if (to) choose(to.r.id); }}>{groups(rows, (x) => x.gameId).map((x) => x.rows[0]).sort((a, b) => (a.date < b.date ? -1 : 1)).map((x) => { const l = rows.filter((y) => y.gameId === x.gameId); return <option key={x.gameId} value={x.gameId}>{vsAt(x)}, {niceDate(x.date)} ({l.filter((y) => !needsMark(y.r.t)).length} of {l.length})</option>; })}</select><button disabled={at <= 0} onClick={() => once("step", async () => choose(rows[at - 1].r.id))}>Back one</button><button disabled={!skipTo} className={done && after ? "primary" : undefined} onClick={() => skipTo && once("step", async () => choose(skipTo.r.id))}>{done ? (after ? "Next to mark" : "Next") : "Skip"}</button></div>
-          <Row label="Shooting hand" hint="Top hand. Optional">{HANDS.map((h) => <button key={h} aria-pressed={t.hand === h} onClick={() => toggle(r, "hand", h, "hand")}>{h}</button>)}</Row>
-          <Row label="Feet" hint="Optional">{FEET.map((h) => <button key={h} aria-pressed={t.feet === h} onClick={() => toggle(r, "feet", h, "feet")}>{h}</button>)}</Row>
-          <Row label="How he got it" hint="Optional">{HOW.map((h) => <button key={h} aria-pressed={t.how === h} onClick={() => toggle(r, "how", h, "how")}>{h === "Ground ball or rebound" ? "GB or rebound" : h === "Catch-and-shoot" ? "Catch & shoot" : h}</button>)}</Row>
+          <div className="actions"><select aria-label="Go to a game" value={r.gameId} onChange={(e) => { const l = rows.filter((x) => x.gameId === e.target.value); const to = l.find((x) => needsMark(x.r.t)) ?? l[0]; if (to) choose(to.r.id); }}>{groups(rows, (x) => x.gameId).map((x) => x.rows[0]).sort((a, b) => (a.date < b.date ? -1 : 1)).map((x) => { const l = rows.filter((y) => y.gameId === x.gameId); return <option key={x.gameId} value={x.gameId}>{vsAt(x)}, {niceDate(x.date)} ({l.filter((y) => !needsMark(y.r.t)).length} of {l.length})</option>; })}</select><button disabled={at <= 0} onClick={() => once("step", async () => choose(rows[at - 1].r.id))}>Back one</button><button disabled={!skipTo} className={done && after ? "primary" : undefined} onClick={step}>{done ? (after ? "Next to mark" : "Next") : "Skip"}</button></div>
+          <div className="pairs"><p className="label">Optional</p><Row label="Top hand">{HANDS.map((h) => <button key={h} aria-pressed={t.hand === h} onClick={() => toggle(r, "hand", h, "hand")}>{h}</button>)}</Row>
+          <Row label="Feet">{FEET.map((h) => <button key={h} aria-pressed={t.feet === h} onClick={() => toggle(r, "feet", h, "feet")}>{h}</button>)}</Row>
+          <Row label="Bounce shot">{(["Bounce", "No bounce"] as const).map((v) => <button key={v} aria-pressed={t.extras.includes(v)} onClick={() => bounce(r, v)}>{v === "Bounce" ? "Yes" : "No"}</button>)}</Row>
+          <Row label="How he got it">{HOW.map((h) => <button key={h} aria-pressed={t.how === h} onClick={() => toggle(r, "how", h, "how")}>{h === "Ground ball or rebound" ? "GB or rebound" : h === "Catch-and-shoot" ? "Catch & shoot" : h}</button>)}</Row></div>
           <div className={boxLeft ? "wherewent left" : "wherewent"}><span className="label">Where it went <small>{boxLeft ? (spot ? "Now pick the box" : "Shooter's view") : "Shooter's view"}</small></span>
             <Cage goalsOnly value={t.cage} onPick={(c) => mark(r, `box ${c}`, { cage: c })} />
-            <button className="unsure" aria-pressed={t.cage === UNSURE} onClick={() => mark(r, "can't tell where it went", { cage: UNSURE })}>Can't tell where it went</button></div>
+            <div className="belowcage"><button className="unsure" aria-pressed={t.cage === UNSURE} onClick={() => mark(r, "can't tell where it went", { cage: UNSURE })}>{done && skipTo ? "Can't tell" : "Can't tell where it went"}</button>
+            {done && skipTo && <button className="primary nextbelow" onClick={step}>{after ? "Next to mark" : "Next"}</button>}</div></div>
           {r.ours && <p className="hint">We scored this one on him. Marking it here also marks it in our shot tagging for that game. Contested and feet still need tagging there.</p>}
           {r.note && <p className="warnbox">{r.note}</p>}
           <p>{left ? `${left} of ${rows.length} left to mark.` : <>Every goal is marked. <button className="link" onClick={() => go("map")}>See where he gets beaten</button></>}</p>
-          <p className="hint">Do the optional ones first. Then the box and where the shooter was, in either order. It moves on when both are in.</p>
+          <p className="hint">Mark the box and where the shooter was, in either order. The optional rows can be done any time. Tap Next to mark when you're ready to move on.</p>
         </div>
         <div className={spot || boxLeft ? "quickfield" : "quickfield left"}><Field label="Where the shooter was" spot={spot} onSpot={(x, y) => mark(r, "field spot", { x, y })} /></div>
       </div>
@@ -168,6 +177,8 @@ function GoalieMaps({ g, rows }: { g: ScoutGoalie; rows: ScoutRow[] }) {
   const table = (key: "hand" | "feet" | "how", opts: readonly string[]) => { const had = list.filter((x) => x.r.t[key]); return !had.length ? [] : opts.map((o) => share(had, o, (x) => x.r.t[key] === o)).filter((x) => !x[1].startsWith("0%")); };
   /** Reads what's saved first, so a note typed right after picking his hand can't undo the hand. */
   const setGoalie = (patch: Partial<Pick<ScoutGoalie, "hand" | "notes">>) => saveGoalie(g.id, patch);
+  const bounced = list.filter((x) => x.r.t.extras.some((e) => BOUNCE.includes(e)));
+  const bounceNote = `Bounce marked on ${bounced.length} of ${plural(list.length, "goal")}${bounced.length < list.length ? ", so treat this as a hint" : ""}.`;
   const marked = (key: "hand" | "feet" | "how") => { const n = list.filter((x) => x.r.t[key]).length; return `${n} of ${plural(list.length, "goal")} ${n === 1 ? "has" : "have"} it marked${n < list.length ? ", so treat this as a hint" : ""}.`; };
   const who = (x: ScoutRow) => `${x.r.names.shooter || "Unknown"} (${vsAt(x)})`;
   return (
@@ -213,6 +224,7 @@ function GoalieMaps({ g, rows }: { g: ScoutGoalie; rows: ScoutRow[] }) {
         <Table title="Shooting hand" note={marked("hand")} head={["Top hand", "Share of goals"]} rows={table("hand", HANDS)} />
         <Table title="Feet" note={marked("feet")} head={["Feet", "Share of goals"]} rows={table("feet", FEET)} />
         <Table title="How the shooter got it" note={marked("how")} head={["How", "Share of goals"]} rows={table("how", HOW)} />
+        <Table title="Bounce shot" note={bounceNote} head={["Bounce shot", "Share of goals"]} rows={!bounced.length ? [] : [share(bounced, "Bounce", (x) => x.r.t.extras.includes("Bounce")), share(bounced, "Not a bounce", (x) => x.r.t.extras.includes("No bounce"))]} />
         <Table title="By game" head={["Game", "Goals", "Marked"]} rows={games.map((x) => { const l = rows.filter((y) => y.gameId === x.gameId); return [`${vsAt(x)}, ${niceDate(x.date)}`, String(l.length), `${l.filter((y) => !needsMark(y.r.t)).length} of ${l.length}`]; })} />
       </>}
     </>

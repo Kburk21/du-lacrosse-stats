@@ -212,3 +212,9 @@ a.button { display: inline-flex; align-items: center; min-height: 48px; padding:
 .seasonmap .ramp.blue { background: linear-gradient(90deg, #c8daf6, #709bde 40%, #1f5fbf 70%, #0c2a6e); }
 .key.red { background: var(--saved); }
 .pct { display: block; font-weight: 700; font-size: 13px; }
+
+/* Goalie scout: the two-button questions sit beside their label, so the cage fits on an iPad screen. */
+.quick .pairs { margin-top: 2px; } .quick .pairs > .label { margin: 0; font-size: 13px; color: var(--soft); } .quick .pairs .tagrow { display: grid; grid-template-columns: 92px 1fr; gap: 8px; align-items: center; }
+@media (min-width: 821px) { .quick.goalieq { grid-template-columns: 330px minmax(0, 1fr); } .goalieq .goal-area.only .cage-grid { aspect-ratio: 10 / 4.2; } }
+.quick .pairs .tagrow[aria-label="How he got it"] { display: block; }
+.belowcage { display: flex; gap: 6px; } .belowcage > button { flex: 1; } .nextbelow { margin-top: 6px; min-height: 44px; }

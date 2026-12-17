@@ -4,7 +4,7 @@ import { Cage, Field } from "../Field";
 import { db } from "../lib/db";
 import { playerNumbers } from "../lib/faceoffs";
 import { loadPossessions } from "../lib/gamePlays";
-import { isMiss, UNSURE, needsMark, onGoal, AFTER, ARMS, CONTESTED, FEET, GRADES, NO_ASSIST, assisted, EXTRAS, HANDS, HOW, RESULTS, SETTINGS, SITUATIONS, addShot, listShots, place, tagShot, yardsOut, type ShotRow } from "../lib/shots";
+import { isMiss, UNSURE, needsMark, onGoal, AFTER, ARMS, CONTESTED, FEET, GRADES, NO_ASSIST, assisted, BOUNCE, EXTRAS, HANDS, HOW, RESULTS, SETTINGS, SITUATIONS, addShot, listShots, place, tagShot, yardsOut, type ShotRow } from "../lib/shots";
 import { Notes, Numbers, RosterPick, Row, useTagger } from "../tagging";
 import type { Player, ShotTags } from "../types";
 import { Choice, ClockPad, Modal, ask, readClock } from "../ui";
@@ -154,7 +154,7 @@ export function Shots({ id }: { id: string }) {
   const assist = assisted(r) ? name(t.assist, r.names.assist) : "";
   const need = (what: string) => r.missing.includes(what);
 
-  const extra = (x: string, text = x) => { const on = t.extras.includes(x); return <button key={x} aria-pressed={on} onClick={() => save(r, `${on ? "cleared " : ""}${x}`, (now) => ({ extras: now.extras.includes(x) ? now.extras.filter((y) => y !== x) : [...now.extras, x] }))}>{text}</button>; };
+  const extra = (x: string, text = x) => { const on = t.extras.includes(x); return <button key={x} aria-pressed={on} onClick={() => save(r, `${on ? "cleared " : ""}${x}`, (now) => ({ extras: now.extras.includes(x) ? now.extras.filter((y) => y !== x) : [...now.extras.filter((y) => !(BOUNCE.includes(x) && BOUNCE.includes(y))), x] }))}>{text}</button>; };
 
   return (
     <div className="fit">
@@ -194,7 +194,7 @@ export function Shots({ id }: { id: string }) {
                 <p className="hint">All optional. Skip any you don't want.</p>
                 <Row label="How he got it">{one("how", "Got it", HOW.map((x) => [x, x === HOW[2] ? "GB or rebound" : x] as const))}</Row>
                 <Row label="Arm angle">{one("arm", "Arm", ARMS)}</Row>
-                <Row label="Also" hint="Any that fit">{EXTRAS.map((x) => extra(x, x === "Empty net" ? "Nobody in goal" : x))}</Row>
+                <Row label="Also" hint="Any that fit">{[EXTRAS[0], "No bounce", ...EXTRAS.slice(1)].map((x) => extra(x, x === "Empty net" ? "Nobody in goal" : x === "No bounce" ? "Not a bounce" : x))}</Row>
                 <Row label="Offense was">{one("setting", "Offense", SETTINGS)}</Row>
                 <Row label="Situation">{one("situation", "Situation", SITUATIONS.map((x) => [x, x === "Both short" ? "Both a man down" : x] as const))}</Row>
                 {!scored && <Row label="Who got it after?">{one("after", "Got it after", AFTER.map(([v, x]) => [v, v === "them" ? opponent : v === "us" ? "Denver" : x] as const))}</Row>}

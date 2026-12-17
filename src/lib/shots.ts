@@ -15,6 +15,8 @@ export const ARMS = ["Overhand", "Sidearm", "Underhand", "Behind the back", "Sho
 export const HANDS = ["Right", "Left"] as const;
 export const HOW = ["Dodging", "Catch-and-shoot", "Ground ball or rebound"] as const;
 export const EXTRAS = ["Bounce", "Inside finish", "Empty net"] as const;
+/** The goalie scout asks bounce yes or no. "No bounce" is saved in extras too, and no stat counts it as a type. */
+export const BOUNCE: string[] = ["Bounce", "No bounce"];
 export const SETTINGS = ["Settled", "Transition", "Odd-man break"] as const;
 export const SITUATIONS = ["6v6", "Man-up", "Man-down", "Both short"] as const;
 export const AFTER = [["us", "Us"], ["them", "Them"], ["end", "Quarter ended"]] as const;
