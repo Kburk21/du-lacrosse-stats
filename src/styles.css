@@ -218,3 +218,7 @@ a.button { display: inline-flex; align-items: center; min-height: 48px; padding:
 @media (min-width: 821px) { .quick.goalieq { grid-template-columns: 330px minmax(0, 1fr); } .goalieq .goal-area.only .cage-grid { aspect-ratio: 10 / 4.2; } }
 .quick .pairs .tagrow[aria-label="How he got it"] { display: block; }
 .belowcage { display: flex; gap: 6px; } .belowcage > button { flex: 1; } .nextbelow { margin-top: 6px; min-height: 44px; }
+/* Women's arcs and football lines: light blue, under the men's lines. */
+.field-map .guides path, .field-map .guides circle { fill: none; stroke: #8fc3ea; stroke-width: .14; } .field-map .guides text { font-size: 2.4px; fill: #a9d1ef; text-anchor: middle; dominant-baseline: central; font-weight: 700; }
+/* Laptop windows are shorter than an iPad: tighter goalie page so the cage stays on screen. */
+@media (max-height: 860px) and (min-width: 821px) { .goalieq .quickhead button { min-height: 36px; padding-top: 4px; padding-bottom: 4px; } .goalieq .tagrow { padding: 1px 0; } .goalieq .goal-area.only .cage-grid { aspect-ratio: 10 / 3.6; } .goalieq .quickhead p { margin: 2px 0; } .goalieq .actions { margin-top: 6px; } }

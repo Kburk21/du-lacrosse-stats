@@ -23,6 +23,7 @@ export function Field({ spot, onSpot, children, label }: { spot?: { x: number; y
       onPointerUp={onSpot && ((e) => { if (!moving || !e.isPrimary) return; const p = at(e), d = down.current; setMoving(null); if (Date.now() - d.at < 250 && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 40) return; /* a quick swipe is someone trying to scroll */ onSpot(p.x, p.y); })}
       onPointerCancel={onSpot && (() => setMoving(null))}>
       <rect x={LEFT} y="0" width={WIDE} height={DEEP} className="grass" />
+      <Guides />
       <path className="lines" d="M10 0V35H50V0M5 35H55M5 15H27M33 15H55" />
       <circle className="lines" cx="30" cy="15" r="3" />
       <path className="cage" d="M29 15H31L30 12.7Z" />
@@ -31,6 +32,39 @@ export function Field({ spot, onSpot, children, label }: { spot?: { x: number; y
       {dot && <><path className="cross" d={`M${LEFT} ${dot.y}H${LEFT + WIDE}M${dot.x} 0V${DEEP}`} /><circle className="spot" cx={dot.x} cy={dot.y} r="1.3" /></>}
     </svg>
   );
+}
+
+/*
+ * Light blue guide lines, drawn under the men's lines (coach asked, Dec 17, 2026).
+ * Women's markings (NFHS girls rules, Rule 1, Diagram 3): everything is measured from the center of the goal line,
+ * the same spot as our goal. Goal circle 2.6 m. The 8-meter arc is 10.6 m from that center (8 m from the circle),
+ * closed by straight lines from the circle at 45 degrees, with hash marks every 4 m and two on the goal line extended.
+ * The 12-meter fan is a half circle 14.6 m from the center, closed along the goal line extended.
+ * Football lines assume our 110-yard field sits in the middle of a 120-yard football field: midfield is the 50,
+ * our goal line is the 10, the restraining line is the 30. College hashes are 40 feet apart.
+ */
+const M = 1 / 0.9144, GX = 30, GY = 15;
+const out = (r: number, deg: number) => { const a = (deg * Math.PI) / 180; return `${(GX + r * Math.sin(a)).toFixed(2)} ${(GY + r * Math.cos(a)).toFixed(2)}`; };
+const CIRCLE = 2.6 * M, ARC = 10.6 * M, FAN = 14.6 * M, TICK = 0.17;
+const arcTicks = [0, 4, -4, 8, -8].map((m) => (m / 10.6) * (180 / Math.PI)).map((d) => `M${out(ARC - TICK, d)}L${out(ARC + TICK, d)}`).join("");
+const WOMEN = [
+  `M${out(CIRCLE, -45)}L${out(ARC, -45)}A${ARC} ${ARC} 0 0 0 ${out(ARC, 45)}L${out(CIRCLE, 45)}`, // 8-meter arc
+  arcTicks, `M${GX - ARC} ${GY - TICK}V${GY + TICK}M${GX + ARC} ${GY - TICK}V${GY + TICK}`,
+  `M${GX - CIRCLE} ${GY}H${GX - FAN}A${FAN} ${FAN} 0 0 0 ${GX + FAN} ${GY}H${GX + CIRCLE}`, // 12-meter fan
+].join("");
+const HASH = 20 / 3; // college hash marks: 40 feet apart, so 6.67 yards each side of the middle
+const YARDS = Array.from({ length: 8 }, (_, i) => 5 + i * 5);
+const FOOTBALL = YARDS.map((y) => `M${LEFT} ${y}H${LEFT + WIDE}`).join("") +
+  Array.from({ length: DEEP }, (_, y) => y).filter((y) => y % 5).map((y) => `M${GX - HASH - 0.35} ${y}h.7M${GX + HASH - 0.35} ${y}h.7M${LEFT} ${y}h.7M${LEFT + WIDE - 0.7} ${y}h.7`).join("");
+/** Football's numbers count down to its goal line, which is 10 yards behind ours. */
+const yardNumber = (y: number) => y - 5;
+
+export function Guides() {
+  return <g className="guides" aria-hidden="true">
+    <path d={FOOTBALL} />
+    {YARDS.filter((y) => yardNumber(y) % 10 === 0 && yardNumber(y) > 0).map((y) => [GX - 18.7, GX + 18.7].map((x) => <text key={`${x}-${y}`} x={x} y={y}>{yardNumber(y)}</text>))}
+    <circle cx={GX} cy={GY} r={CIRCLE} /><path d={WOMEN} />
+  </g>;
 }
 
 /** One colour, light to dark: darker means more shots from there. */
@@ -53,7 +87,7 @@ export function HeatLayer({ spots, tone = "red" }: { spots: { x: number; y: numb
     g.putImageData(img, 0, 0);
     return c.toDataURL();
   }, [key]);
-  return url ? <><image href={url} x={LEFT} y="0" width={WIDE} height={DEEP} preserveAspectRatio="none" /><path className="lines" d="M10 0V35H50V0M5 35H55M5 15H27M33 15H55" /><circle className="lines" cx="30" cy="15" r="3" /><path className="cage" d="M29 15H31L30 12.7Z" /></> : null;
+  return url ? <><image href={url} x={LEFT} y="0" width={WIDE} height={DEEP} preserveAspectRatio="none" /><Guides /><path className="lines" d="M10 0V35H50V0M5 35H55M5 15H27M33 15H55" /><circle className="lines" cx="30" cy="15" r="3" /><path className="cage" d="M29 15H31L30 12.7Z" /></> : null;
 }
 
 /** The same colours as the field's heat map, with white writing on the dark ones. */

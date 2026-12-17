@@ -111,7 +111,7 @@ export function GoaliePage({ id }: { id: string }) {
   const stay = (row: ScoutRow) => { if (picked !== row.r.id) choose(row.r.id); };
   const saveTag = (row: ScoutRow, what: string, patch: Partial<ShotTags>) =>
     stay(row) ?? once(row.r.id + Object.keys(patch).join(), async () => remember(await tagShot(row.gameId, row.r, () => patch), `${vsAt(row)}, ${row.r.clock}: ${what}`, row.r.id));
-  /** Stays on this goal after the box or spot (the coach asked, Dec 17, 2026). Next to mark moves on. */
+  /** Stays on this goal after the box or spot (the coach asked, Dec 17, 2026). Next one and Next to mark move on. */
   const mark = (row: ScoutRow, what: string, patch: Partial<ShotTags>) => { saveTag(row, what, patch); };
   /** Bounce is saved in extras ("Bounce" or "No bounce"), the same place our own shot tagging keeps it. */
   const bounce = (row: ScoutRow, v: "Bounce" | "No bounce") => {
@@ -119,9 +119,9 @@ export function GoaliePage({ id }: { id: string }) {
     once(row.r.id + "bounce", async () => remember(await tagShot(row.gameId, row.r, (now) => ({ extras: [...now.extras.filter((x) => !BOUNCE.includes(x)), ...(now.extras.includes(v) ? [] : [v])] })), `${vsAt(row)}, ${row.r.clock}: ${on ? "cleared bounce" : v === "Bounce" ? "bounce shot" : "not a bounce"}`, row.r.id));
   };
   const toggle = (row: ScoutRow, key: "hand" | "feet" | "how", v: string, what: string) => saveTag(row, row.r.t[key] === v ? `cleared ${what}` : `${what} ${v}`, { [key]: row.r.t[key] === v ? "" : v });
-  const at = rows.indexOf(r), after = nextToMark(rows, r), skipTo = after ?? rows[at + 1], done = !needsMark(r.r.t);
+  const at = rows.indexOf(r), after = nextToMark(rows, r), nextOne = rows[at + 1] as ScoutRow | undefined, done = !needsMark(r.r.t);
   /** Moving on ignores taps for a moment, so a late extra tap can't Skip the goal it just landed on. */
-  const step = () => { if (!skipTo || Date.now() - lastStep.current < 700) return; lastStep.current = Date.now(); once("step", async () => choose(skipTo.r.id)); };
+  const step = (to?: ScoutRow) => { if (!to || Date.now() - lastStep.current < 700) return; lastStep.current = Date.now(); once("step", async () => choose(to.r.id)); };
   const t = r.r.t, spot = t.x === null || t.y === null ? null : { x: t.x, y: t.y }, boxLeft = !t.cage;
   const game = rows.filter((x) => x.gameId === r.gameId);
   return (
@@ -131,19 +131,19 @@ export function GoaliePage({ id }: { id: string }) {
           <h2>{vsAt(r)}, {niceDate(r.date)}</h2>
           <p className="who">{quarterName(r.r.period)}, {r.r.clock || "no clock time"}{r.r.t.situation === "Man-up" ? ", their man-up (he was man-down)" : ""}</p>
           <p>Goal by <b>{r.ours ? "Denver's " : ""}{r.r.names.shooter || "Unknown"}</b>{r.r.names.assist ? `, assist ${r.r.names.assist}` : ", no assist"}. Goal {game.indexOf(r) + 1} of {game.length} on him this game.</p>
-          <div className="actions"><select aria-label="Go to a game" value={r.gameId} onChange={(e) => { const l = rows.filter((x) => x.gameId === e.target.value); const to = l.find((x) => needsMark(x.r.t)) ?? l[0]; if (to) choose(to.r.id); }}>{groups(rows, (x) => x.gameId).map((x) => x.rows[0]).sort((a, b) => (a.date < b.date ? -1 : 1)).map((x) => { const l = rows.filter((y) => y.gameId === x.gameId); return <option key={x.gameId} value={x.gameId}>{vsAt(x)}, {niceDate(x.date)} ({l.filter((y) => !needsMark(y.r.t)).length} of {l.length})</option>; })}</select><button disabled={at <= 0} onClick={() => once("step", async () => choose(rows[at - 1].r.id))}>Back one</button><button disabled={!skipTo} className={done && after ? "primary" : undefined} onClick={step}>{done ? (after ? "Next to mark" : "Next") : "Skip"}</button></div>
+          <div className="actions"><select aria-label="Go to a game" value={r.gameId} onChange={(e) => { const l = rows.filter((x) => x.gameId === e.target.value); const to = l.find((x) => needsMark(x.r.t)) ?? l[0]; if (to) choose(to.r.id); }}>{groups(rows, (x) => x.gameId).map((x) => x.rows[0]).sort((a, b) => (a.date < b.date ? -1 : 1)).map((x) => { const l = rows.filter((y) => y.gameId === x.gameId); return <option key={x.gameId} value={x.gameId}>{vsAt(x)}, {niceDate(x.date)} ({l.filter((y) => !needsMark(y.r.t)).length} of {l.length})</option>; })}</select><button disabled={at <= 0} onClick={() => step(rows[at - 1])}>Back one</button><button disabled={!nextOne} className={done ? "primary" : undefined} onClick={() => step(nextOne)}>Next one</button>{after && after !== nextOne && <button onClick={() => step(after)}>Next to mark</button>}</div>
           <div className="pairs"><p className="label">Optional</p><Row label="Top hand">{HANDS.map((h) => <button key={h} aria-pressed={t.hand === h} onClick={() => toggle(r, "hand", h, "hand")}>{h}</button>)}</Row>
           <Row label="Feet">{FEET.map((h) => <button key={h} aria-pressed={t.feet === h} onClick={() => toggle(r, "feet", h, "feet")}>{h}</button>)}</Row>
           <Row label="Bounce shot">{(["Bounce", "No bounce"] as const).map((v) => <button key={v} aria-pressed={t.extras.includes(v)} onClick={() => bounce(r, v)}>{v === "Bounce" ? "Yes" : "No"}</button>)}</Row>
           <Row label="How he got it">{HOW.map((h) => <button key={h} aria-pressed={t.how === h} onClick={() => toggle(r, "how", h, "how")}>{h === "Ground ball or rebound" ? "GB or rebound" : h === "Catch-and-shoot" ? "Catch & shoot" : h}</button>)}</Row></div>
           <div className={boxLeft ? "wherewent left" : "wherewent"}><span className="label">Where it went <small>{boxLeft ? (spot ? "Now pick the box" : "Shooter's view") : "Shooter's view"}</small></span>
             <Cage goalsOnly value={t.cage} onPick={(c) => mark(r, `box ${c}`, { cage: c })} />
-            <div className="belowcage"><button className="unsure" aria-pressed={t.cage === UNSURE} onClick={() => mark(r, "can't tell where it went", { cage: UNSURE })}>{done && skipTo ? "Can't tell" : "Can't tell where it went"}</button>
-            {done && skipTo && <button className="primary nextbelow" onClick={step}>{after ? "Next to mark" : "Next"}</button>}</div></div>
+            <div className="belowcage"><button className="unsure" aria-pressed={t.cage === UNSURE} onClick={() => mark(r, "can't tell where it went", { cage: UNSURE })}>{done && nextOne ? "Can't tell" : "Can't tell where it went"}</button>
+            {done && nextOne && <button className="primary nextbelow" onClick={() => step(nextOne)}>Next one</button>}</div></div>
           {r.ours && <p className="hint">We scored this one on him. Marking it here also marks it in our shot tagging for that game. Contested and feet still need tagging there.</p>}
           {r.note && <p className="warnbox">{r.note}</p>}
           <p>{left ? `${left} of ${rows.length} left to mark.` : <>Every goal is marked. <button className="link" onClick={() => go("map")}>See where he gets beaten</button></>}</p>
-          <p className="hint">Mark the box and where the shooter was, in either order. The optional rows can be done any time. Tap Next to mark when you're ready to move on.</p>
+          <p className="hint">Mark the box and where the shooter was, in either order. The optional rows can be done any time. Next one goes to the next goal in order. Next to mark skips to the next goal that still needs marking.</p>
         </div>
         <div className={spot || boxLeft ? "quickfield" : "quickfield left"}><Field label="Where the shooter was" spot={spot} onSpot={(x, y) => mark(r, "field spot", { x, y })} /></div>
       </div>
