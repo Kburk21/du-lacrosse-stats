@@ -198,3 +198,10 @@ a.button { display: inline-flex; align-items: center; min-height: 48px; padding:
 .fold .panel { fill: #fff; fill-opacity: .82; } .fold .boxes { fill: none; stroke: #b9b1a5; stroke-width: .12; } .fold .posts { fill: none; stroke: var(--ink); stroke-width: .5; stroke-linejoin: round; stroke-linecap: round; }
 .flight path { fill: none; stroke-width: .22; stroke-linecap: round; } .flight.lit path { stroke-width: .4; } .flight.goal { stroke: var(--goal); } .flight.saved { stroke: var(--saved); } .flight circle { stroke-width: .18; } .foldpic { position: relative; } .zoom { position: absolute; top: 10px; right: 10px; display: grid; gap: 6px; } .zoom button { width: 48px; height: 48px; padding: 0; font-size: 24px; } .flight.goal circle { fill: var(--goal); } .flight.saved circle { fill: #fff; }
 @media (max-width: 1150px) { .foldbar, .foldbar .choices { gap: 6px; } .foldbar button { padding: 8px 9px; font-size: 15px; } }
+
+/* Goalie scout: goals only, so the cage has no miss spots around it. */
+.goal-area.only { display: block; } .goal-area.only .cage-grid { aspect-ratio: 10 / 6; }
+.goalienote { max-width: 760px; } .goalienote .notes { display: grid; gap: 4px; font-weight: 600; margin-top: 8px; } .goalienote textarea { font: inherit; font-weight: 400; padding: 8px; border-radius: 8px; border: 1px solid var(--line); }
+.goaliehead h1 { flex: 0 1 auto !important; min-width: 0; overflow: hidden; text-overflow: ellipsis; } .goaliehead .count { font-variant-numeric: tabular-nums; }
+.quick .actions select { flex: 1 1 100%; width: 100%; max-width: 100%; min-width: 0; min-height: 44px; font: inherit; }
+@media (max-height: 860px) and (min-width: 821px) { .quick .goal-area.only .cage-grid { aspect-ratio: 10 / 5; } .quickhead h2 { font-size: 18px; } .quick .who { font-size: 19px; margin: 0; } .quickhead p { margin: 4px 0; } .quick .tagrow { padding: 2px 0; } }

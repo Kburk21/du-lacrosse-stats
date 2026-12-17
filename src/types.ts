@@ -161,3 +161,34 @@ export interface Shot extends Rec {
   checked: string[];
 }
 export const DU_ID = "team-denver";
+
+/* ---------- Goalie scout ---------- */
+
+/** One goal a scouted goalie's team gave up, read from their play-by-play. */
+export interface ScoutGoal { period: number; clock: string; shooter: string; assist: string; manUp: boolean; /** Who was in goal, as the sheet writes him. */ goalie: string }
+/** Another team's game from last season, kept only for the goals they gave up. Comes from the scout file, never edited. */
+export interface ScoutGame extends Rec {
+  /** The team whose goalie we scout, as they were last season. */
+  team: string; opponent: string; date: string; site: Site; season: number;
+  goals: ScoutGoal[];
+  /** Anything the sheet left out that we had to work out, like a goalie change worked out from his minutes. */
+  note?: string;
+  /** Everyone who played in goal for `team`, as the sheet writes them. */
+  goalies: string[];
+}
+/** A goalie we'll face. Hand and notes are the coach's. */
+export interface ScoutGoalie extends Rec {
+  /** The team he plays for next season. */
+  team: string; season: number; name: string; number: string;
+  /** The team he played for on film, if different. */
+  filmTeam: string;
+  /** Back, Not confirmed, or No film. */
+  status: string;
+  /** Right or Left: the side he holds his stick on. */
+  hand: string;
+  notes: string;
+  /** When hand and notes were last changed, so two devices combine answer by answer. */
+  when?: Record<string, number>;
+  /** Last season, from the official stats. */
+  last: { games: number; minutes: string; goalsAgainst: number; saves: number };
+}

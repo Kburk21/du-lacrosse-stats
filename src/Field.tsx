@@ -59,11 +59,12 @@ export function HeatLayer({ spots }: { spots: { x: number; y: number }[] }) {
 const shadeBox = (n: number) => { const [r, g, b] = heatColor(0.12 + 0.88 * n); return { background: `rgb(${[r, g, b].map(Math.round).join(" ")})`, color: n > 0.45 ? "#fff" : undefined }; };
 
 /** The nine boxes of the cage as the shooter sees it, with the misses around the outside. `off` greys out spots that don't fit the result. */
-export function Cage({ value, onPick, show, off, shade }: { /** 0 to 1, how dark to colour a box. */ shade?: (c: string) => number; value?: string; onPick?: (c: string) => void; show?: (c: string) => ReactNode; off?: (c: string) => boolean }) {
+export function Cage({ value, onPick, show, off, shade, goalsOnly }: { /** Just the nine boxes: for goals, which can't miss. */ goalsOnly?: boolean; /** 0 to 1, how dark to colour a box. */ shade?: (c: string) => number; value?: string; onPick?: (c: string) => void; show?: (c: string) => ReactNode; off?: (c: string) => boolean }) {
   const cell = (c: string, className?: string, text?: string) => onPick
     ? <button key={c} className={className} aria-label={c} aria-pressed={value === c} disabled={off?.(c) && value !== c} onClick={() => onPick(c)}>{text}</button>
     : <div key={c} className={className} aria-label={c} style={shade?.(c) ? shadeBox(shade(c)) : undefined}>{text && <small>{text}</small>}{show?.(c)}</div>;
   return (
+    goalsOnly ? <div className="goal-area only" role="group" aria-label="Where the goal went in"><div className="cage-grid">{CAGE.map((c) => cell(c))}</div></div> :
     <div className="goal-area" role="group" aria-label="Where the shot went">
       {cell(MISSES[0], "wide high", "Missed high")}{cell(MISSES[1], "wide", "Left")}
       <div className="cage-grid">{CAGE.map((c) => cell(c))}</div>

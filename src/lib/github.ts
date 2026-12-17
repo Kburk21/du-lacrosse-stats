@@ -42,7 +42,7 @@ async function syncOnce(d: StatsDB, link: GitHubLink, f: Fetch) {
     const r = await api(dir);
     if (r.status === 404) continue; // brand-new repository
     for (const x of (await r.json()) as { path: string; sha: string; type: string }[])
-      if (x.type === "file" && (x.path === "shared.json" || /^games\/[^/]+\.json$/.test(x.path))) shas[x.path] = x.sha;
+      if (x.type === "file" && (x.path === "shared.json" || x.path === "scout.json" || /^games\/[^/]+\.json$/.test(x.path))) shas[x.path] = x.sha;
   }
   const remote: Record<string, string> = {};
   for (const [p, sha] of Object.entries(shas)) {

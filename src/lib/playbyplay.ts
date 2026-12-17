@@ -17,7 +17,7 @@ export interface PlayByPlay {
 }
 interface Row { period: number; clock: string; text: string; home: boolean | null }
 
-const US = /^(denver|denv|den|du|university of denver)$/i;
+const DENVER = /^(denver|denv|den|du|university of denver)$/i;
 const squash = (s: string | null | undefined) => (s ?? "").replace(/[\s ]+/g, " ").trim();
 const CLOCK = /^\d{1,2}:\d{2}$/;
 const tidyClock = (s: string) => (CLOCK.test(s) ? s.replace(/^0(\d:)/, "$1") : "");
@@ -35,9 +35,10 @@ const TEAM_LINES = [
 const PLAY_LINE = /^(Faceoff |Shot by |GOAL by |Turnover by |Ground ball pickup |Clear attempt |Penalty on |Timeout by |\d+-second clock |Shot clock |Media Timeout|Play under review)|at goalie for /i;
 
 /** Lines that aren't plays, on sheets from some other schools. */
-const NOT_PLAYS = /^Start of Quarter|\bStarters: /i;
+const NOT_PLAYS = /^Start of Quarter|\bStarters: |^End[- ]of[- ](period|game)|^Start of (period|game)/i;
 
-function readRows(all: Row[]): Omit<PlayByPlay, "title" | "official"> {
+/** `US` is whose side we're on: Denver, or for the goalie scout, the team we're scouting. */
+function readRows(all: Row[], US: RegExp = DENVER): Omit<PlayByPlay, "title" | "official"> {
   const rows = all.filter((r) => !NOT_PLAYS.test(r.text));
   const problems: string[] = [];
   const names = new Set<string>();
@@ -106,7 +107,13 @@ function readRows(all: Row[]): Omit<PlayByPlay, "title" | "official"> {
 }
 
 /** Read a saved copy of the official game page. It holds every quarter. */
-export function readPage(doc: Document): PlayByPlay {
+/** Every play line on the page, in order, whichever layout it uses. */
+export function pageLines(doc: Document): string[] {
+  if (doc.querySelector("div.stats[period], div.sscore")) return [...doc.querySelectorAll("div.stats[period], div.sscore")].map((n) => squash(n.querySelector(".home-content")?.textContent) || squash(n.querySelector(".away-content")?.textContent)).filter(Boolean);
+  return [...doc.querySelectorAll("table")].filter((t) => /plays$/i.test(squash(t.caption?.textContent))).flatMap((t) => [...t.querySelectorAll("tbody tr")].map((r) => { const c = [...r.querySelectorAll("td")].map((x) => squash(x.textContent)); return c.length < 6 ? "" : c[5] || c[1]; })).filter(Boolean);
+}
+
+export function readPage(doc: Document, US: RegExp = DENVER): PlayByPlay {
   const nodes = [...doc.querySelectorAll("div.stats[period], div.sscore")];
   if (!nodes.length) throw new Error("I couldn't find a play-by-play in that file. Save the official box score page from denverpioneers.com and choose that file.");
   const rows: Row[] = [];
@@ -120,11 +127,29 @@ export function readPage(doc: Document): PlayByPlay {
     rows.push({ period: quarters.indexOf(block) + 1, clock: squash(n.querySelector(".timeline__point")?.textContent), text: home || away, home: !!home });
   }
   const h = doc.querySelector("title")?.textContent ?? "";
-  return { ...readRows(rows), title: squash(h.split(" - ")[0]), official: readTotals(doc, quarters.length) };
+  return { ...readRows(rows, US), title: squash(h.split(" - ")[0]), official: readTotals(doc, quarters.length, US) };
+}
+
+/** The older page some schools still use: one table per quarter, away plays on the left and home plays on the right. */
+export function readOldPage(doc: Document, US: RegExp = DENVER): PlayByPlay {
+  const rows: Row[] = [];
+  const tables = [...doc.querySelectorAll("table")].filter((t) => /^(period \d+|ot\d*|overtime.*) plays$/i.test(squash(t.caption?.textContent)));
+  if (!tables.length) throw new Error("I couldn't find a play-by-play on that page.");
+  tables.forEach((t, q) => {
+    for (const r of t.querySelectorAll("tbody tr")) {
+      const c = [...r.querySelectorAll("td")].map((x) => squash(x.textContent));
+      if (c.length < 6) continue;
+      const away = c[1], home = c[5];
+      if (!away && !home) continue;
+      rows.push({ period: q + 1, clock: c[0].replace(/[[\]]/g, ""), text: home || away, home: !!home });
+    }
+  });
+  const h = doc.querySelector("title")?.textContent ?? "";
+  return { ...readRows(rows, US), title: squash(h.split(" - ")[0]) };
 }
 
 /** Official team totals by quarter, from the tables on the same page. */
-function readTotals(doc: Document, quarters: number): OfficialTotals | undefined {
+function readTotals(doc: Document, quarters: number, US: RegExp = DENVER): OfficialTotals | undefined {
   const out: OfficialTotals = { us: {}, them: {} };
   const cells = (r: HTMLTableRowElement) => [...r.cells].map((c) => squash(c.textContent));
   const put = (name: CountName, row: string[], part?: number) => {
