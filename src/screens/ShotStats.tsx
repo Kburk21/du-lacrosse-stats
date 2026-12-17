@@ -21,7 +21,7 @@ export function ShotStats({ rows, name }: { rows: ShotRow[]; name: (id: string, 
   const shown = done.filter((r) => !only || shooter(r) === only);
   const misses = shown.filter((r) => r.t.result === "Missed"), placed = misses.filter((r) => isMiss(r.t.cage));
   /** In the boxes: goals of shots on goal. Around the outside: how many of our misses went that way. */
-  const went = (c: string) => { const n = isMiss(c) ? tally(placed, (r) => r.t.cage === c) : tally(shown, (r) => r.t.result === "Goal", (r) => onGoal(r) && r.t.cage === c); return n.of ? <b>{n.top} of {n.of}</b> : null; };
+  const went = (c: string) => { const n = isMiss(c) ? tally(placed, (r) => r.t.cage === c) : tally(shown, (r) => r.t.result === "Goal", (r) => onGoal(r) && r.t.cage === c); return n.of ? <><b>{n.top} of {n.of}</b>{!isMiss(c) && <small className="pct">{Math.round((100 * n.top) / n.of)}% scored</small>}</> : null; };
   // Everyone who shot, then anyone who only had assists.
   const assists = groups(real.filter((r) => r.t.result === "Goal" && assisted(r)), (r) => name(r.t.assist, r.names.assist));
   const shooters = groups(real, shooter), feeders = assists.filter((a) => !shooters.some((s) => s.name === a.name));
@@ -40,7 +40,7 @@ export function ShotStats({ rows, name }: { rows: ShotRow[]; name: (id: string, 
           <div className="spots chart">
             <div><span className="label">Where they came from</span><Field label={`Shot chart, ${plural(shown.length, "shot")}`}>{[...shown].sort((a, b) => Number(a.t.result === "Goal") - Number(b.t.result === "Goal")).map((r) => <ShotDot key={r.id} x={r.t.x!} y={r.t.y!} result={r.t.result} />)}</Field>
               <p className="legend"><span><svg viewBox="-1 -1 2 2"><ShotDot x={0} y={0} result="Goal" /></svg>Goal</span><span><svg viewBox="-1 -1 2 2"><ShotDot x={0} y={0} result="Saved" /></svg>Saved</span><span><svg viewBox="-1 -1 2 2"><ShotDot x={0} y={0} result="Missed" /></svg>Missed, pipe or blocked</span></p></div>
-            <div><span className="label">Where they went <small>As the shooter sees it. Boxes: goals of shots on goal. Outside: misses that way.</small></span>
+            <div><span className="label">Where they went <small>As the shooter sees it. Boxes: goals of shots on goal, and the % that scored. Outside: misses that way.</small></span>
               <Cage show={went} />
               {misses.length > placed.length && <p className="hint">{misses.length - placed.length} of {plural(misses.length, "miss", "misses")} not marked high, left or right.</p>}</div>
           </div>

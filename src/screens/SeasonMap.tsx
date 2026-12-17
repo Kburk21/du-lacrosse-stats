@@ -47,7 +47,7 @@ export function SeasonMap() {
   const cell = (c: string) => {
     if (isMiss(c)) { const n = wideMarked.filter((s) => s.r.t.cage === c).length; return n ? <b>{n}</b> : null; }
     const list = inBox(c), goals = list.filter((s) => s.r.t.result === "Goal").length;
-    return list.length ? <span className="box"><b>{list.length}</b>{!show && <small>{plural(goals, "goal")}</small>}</span> : null;
+    return list.length ? <span className="box"><b>{list.length}</b>{!show && <><small>{plural(goals, "goal")}</small><small className="pct">{Math.round((100 * goals) / list.length)}% scored</small></>}</span> : null;
   };
   const what = show === "goal" ? "goal" : "shot";
   // Goals are blue and shots that didn't score are red everywhere in the app. "One color" is the first heat map.
@@ -87,7 +87,7 @@ export function SeasonMap() {
             <h2>Where they went</h2>
             <p className={boxed.length + unsure < onCage.length ? "warnbox" : "good"}><b>{boxed.length} of {plural(onCage.length, show === "goal" ? "goal" : "shot")} on cage {onCage.length === 1 ? "has" : "have"} a box marked.</b>{unsure > 0 && ` ${unsure} more couldn't be seen on film.`}</p>
             <Cage show={cell} shade={(c) => (isMiss(c) ? 0 : inBox(c).length / busiest)} />
-            <p className="hint">As the shooter sees it. {show === "goal" ? "Each number is goals to that box." : show ? "Each number is saved shots to that box." : "The big number is shots on cage to that box, with how many were goals."} Darker means more {show === "goal" ? "goals" : "shots"} there.{wide.length > 0 && ` Outside the cage: misses that way (${wideMarked.length} of ${wide.length} marked).`}</p>
+            <p className="hint">As the shooter sees it. {show === "goal" ? "Each number is goals to that box." : show ? "Each number is saved shots to that box." : "The big number is shots on cage to that box (goals and saves), then how many were goals and what % of them scored."} Darker means more {show === "goal" ? "goals" : "shots"} there.{wide.length > 0 && ` Outside the cage: misses that way (${wideMarked.length} of ${wide.length} marked).`}</p>
           </div>
         </div>
         </>}

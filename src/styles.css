@@ -211,3 +211,4 @@ a.button { display: inline-flex; align-items: center; min-height: 48px; padding:
 .navnote + .chip { margin-left: 0; }
 .seasonmap .ramp.blue { background: linear-gradient(90deg, #c8daf6, #709bde 40%, #1f5fbf 70%, #0c2a6e); }
 .key.red { background: var(--saved); }
+.pct { display: block; font-weight: 700; font-size: 13px; }
