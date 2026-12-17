@@ -4,11 +4,15 @@ import { VitePWA } from "vite-plugin-pwa";
 
 export default defineConfig({
   base: "./",
+  // Two pages: the app, and the look-only staff page.
+  build: { rollupOptions: { input: { main: "index.html", view: "view.html" } } },
   plugins: [
     react(),
     VitePWA({
       // "prompt": a new version never reloads the page in the middle of tagging.
       registerType: "prompt",
+      // The staff page is its own page: never answer it with the app from the offline copy.
+      workbox: { navigateFallbackDenylist: [/view\.html/] },
       includeAssets: ["apple-touch-icon.png"],
       manifest: {
         name: "DU Lacrosse Stats",

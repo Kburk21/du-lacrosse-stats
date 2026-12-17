@@ -1,15 +1,17 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { VIEW } from "./lib/view";
 
 export const go = (hash: string) => { location.hash = hash; };
+const LAST = VIEW ? "lastViewScreen" : "lastScreen";
 
 /** Remembers the last screen, so reopening the app lands where you left off. */
 export function useRoute() {
   const [route, setRoute] = useState(() => {
-    if (!location.hash) history.replaceState(null, "", localStorage.getItem("lastScreen") ?? "#/games");
+    if (!location.hash) history.replaceState(null, "", localStorage.getItem(LAST) ?? (VIEW ? "#/map" : "#/games"));
     return location.hash;
   });
   useEffect(() => {
-    const f = () => { setRoute(location.hash); localStorage.setItem("lastScreen", location.hash); };
+    const f = () => { setRoute(location.hash); localStorage.setItem(LAST, location.hash); };
     f();
     addEventListener("hashchange", f);
     return () => removeEventListener("hashchange", f);

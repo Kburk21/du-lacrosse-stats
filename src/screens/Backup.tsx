@@ -5,6 +5,7 @@ import { db, save, setMeta } from "../lib/db";
 import { readSeason } from "../lib/season";
 import { checkLink, sync } from "../lib/github";
 import { ago, ask, giveFile, plural, toast } from "../ui";
+import { StaffLink } from "./StaffLink";
 
 async function saveFile() {
   const { snap, changeCount } = await takeSnapshot(db);
@@ -101,6 +102,7 @@ export function Backup() {
           </>
         )}
       </section>
+      <StaffLink />
     </>
   );
 }

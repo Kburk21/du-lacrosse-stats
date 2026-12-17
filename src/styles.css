@@ -205,3 +205,7 @@ a.button { display: inline-flex; align-items: center; min-height: 48px; padding:
 .goaliehead h1 { flex: 0 1 auto !important; min-width: 0; overflow: hidden; text-overflow: ellipsis; } .goaliehead .count { font-variant-numeric: tabular-nums; }
 .quick .actions select { flex: 1 1 100%; width: 100%; max-width: 100%; min-width: 0; min-height: 44px; font: inherit; }
 @media (max-height: 860px) and (min-width: 821px) { .quick .goal-area.only .cage-grid { aspect-ratio: 10 / 5; } .quickhead h2 { font-size: 18px; } .quick .who { font-size: 19px; margin: 0; } .quickhead p { margin: 4px 0; } .quick .tagrow { padding: 2px 0; } }
+/* Staff page */
+.unlock { max-width: 460px; margin: 60px auto; } .unlock form { display: grid; gap: 12px; margin: 16px 0; } .unlock input { font: inherit; padding: 10px; border-radius: 8px; border: 1px solid var(--line); }
+.navnote { margin-left: auto; color: #fff; opacity: .85; font-size: .9em; align-self: center; margin-right: 8px; }
+.navnote + .chip { margin-left: 0; }

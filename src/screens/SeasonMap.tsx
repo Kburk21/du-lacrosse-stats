@@ -12,6 +12,7 @@ import { niceDate, plural } from "../ui";
 import { vs } from "./Games";
 import { quarterName } from "./ImportPlays";
 import { openQuick } from "./Shots";
+import { VIEW } from "../lib/view";
 
 interface SeasonShot { r: ShotRow; game: Game; who: string }
 const SHOW = [["", "All shots"], ["goal", "Goals only"], ["no", "Shots that didn't score"]] as const;
@@ -52,7 +53,7 @@ export function SeasonMap() {
   return (
     <>
       <header className="top"><div><h1>Season shot map</h1><p>{plural(games.length, "game")}, {plural(all.length, "Denver shot")}</p></div></header>
-      {!all.length ? <p className="empty">No shots yet. Add the season file at the bottom of the <a href="#/games">Games</a> page.</p> : <>
+      {!all.length ? <p className="empty">{VIEW ? "No shots shared yet." : <>No shots yet. Add the season file at the bottom of the <a href="#/games">Games</a> page.</>}</p> : <>
         <div className="filters left">
           {seasons.length > 1 && <select aria-label="Season" value={year} onChange={(e) => { setSeason(Number(e.target.value)); setGame(""); setPlayer(""); }}>{seasons.map((s) => <option key={s} value={s}>{s} season</option>)}</select>}
           <select aria-label="Game" value={gameId} onChange={(e) => { setGame(e.target.value); setPlayer(""); }}><option value="">Every game</option>{games.map((g) => <option key={g.id} value={g.id}>{label(g)}, {niceDate(g.date)}</option>)}</select>
@@ -63,7 +64,7 @@ export function SeasonMap() {
         </div>
         {view === "3d" ? <div className="foldbox">
           <Fold shots={drawn.map((s) => ({ id: s.r.id, x: s.r.t.x!, y: s.r.t.y!, box: s.r.t.cage, goal: s.r.t.result === "Goal", who: s.who, about: `${label(s.game)}, ${niceDate(s.game.date)}. ${quarterName(s.r.period)}, ${s.r.clock}. ${s.r.t.cage}, from ${plural(Math.round(yardsOut(s.r.t.x!, s.r.t.y!)), "yard")}.` }))} />
-          {onCage.length ? <p className={drawn.length + unsure < onCage.length ? "warnbox" : "good"}><b>{drawn.length} of {plural(onCage.length, show === "goal" ? "goal" : "shot")} on cage {drawn.length === 1 ? "is" : "are"} drawn.</b>{drawn.length + unsure < onCage.length && " A shot needs its field spot and its box on the cage, so mark the rest in Quick spots."}{unsure > 0 && ` You couldn't tell where ${unsure} went.`}</p> : <p className="empty">No shots on cage for this choice.</p>}
+          {onCage.length ? <p className={drawn.length + unsure < onCage.length ? "warnbox" : "good"}><b>{drawn.length} of {plural(onCage.length, show === "goal" ? "goal" : "shot")} on cage {drawn.length === 1 ? "is" : "are"} drawn.</b>{drawn.length + unsure < onCage.length && (VIEW ? " A shot needs its field spot and its box on the cage to be drawn." : " A shot needs its field spot and its box on the cage, so mark the rest in Quick spots.")}{unsure > 0 && ` ${unsure} more couldn't be seen on film.`}</p> : <p className="empty">No shots on cage for this choice.</p>}
           <p className="hint">Goals and saves only. The cage is drawn bigger than real so you can read it. We mark the box and not the exact spot, so shots are spread out inside each box. The lines join the two spots. They aren't the ball's real flight.</p>
         </div> : <>
         <div className="seasonmap">
@@ -79,18 +80,18 @@ export function SeasonMap() {
           </div>
           <div className="cagemap">
             <h2>Where they went</h2>
-            <p className={boxed.length + unsure < onCage.length ? "warnbox" : "good"}><b>{boxed.length} of {plural(onCage.length, show === "goal" ? "goal" : "shot")} on cage {onCage.length === 1 ? "has" : "have"} a box marked.</b>{unsure > 0 && ` You couldn't tell on ${unsure} more.`}</p>
+            <p className={boxed.length + unsure < onCage.length ? "warnbox" : "good"}><b>{boxed.length} of {plural(onCage.length, show === "goal" ? "goal" : "shot")} on cage {onCage.length === 1 ? "has" : "have"} a box marked.</b>{unsure > 0 && ` ${unsure} more couldn't be seen on film.`}</p>
             <Cage show={cell} shade={(c) => (isMiss(c) ? 0 : inBox(c).length / busiest)} />
             <p className="hint">As the shooter sees it. {show === "goal" ? "Each number is goals to that box." : show ? "Each number is saved shots to that box." : "The big number is shots on cage to that box, with how many were goals."} Darker means more {show === "goal" ? "goals" : "shots"} there.{wide.length > 0 && ` Outside the cage: misses that way (${wideMarked.length} of ${wide.length} marked).`}</p>
           </div>
         </div>
         </>}
-        <h2>Games to mark</h2>
+        {!VIEW && <><h2>Games to mark</h2>
         <ul className="rows gamelist">{games.map((g) => { const list = all.filter((s) => s.game.id === g.id), n = list.filter((s) => s.r.t.x !== null).length, on = list.filter((s) => onGoal(s.r)), todo = list.filter((s) => needsMark(s.r.t)).length; return list.length > 0 && (
-          <li key={g.id}><span><b>{label(g)}</b><br /><small>{niceDate(g.date)}<br />Field {n} of {list.length}, cage {on.filter((s) => s.r.t.cage && !isMiss(s.r.t.cage)).length} of {on.length}</small></span><a className="button" href={`#/game/${g.id}/shots`} onClick={() => openQuick(g.id)}>{todo ? "Mark shots" : "Open"}</a></li>); })}</ul>
-        <Table title="By spot on the field" note="Only shots with a spot marked, so finish a game's spots before you trust its numbers. Left and right are as the shooter sees it, facing the cage." head={["Spot", "Shooting %", "On-Goal %"]} rows={byArea.map((g) => line(g.name, g.rows.map((s) => s.r)))} />
-        <Table title="By shooting hand" note={`The top hand on his stick. ${handed.length} of ${plural(his.length, "shot")} ${his.length === 1 ? "has" : "have"} one marked, so finish a game before you trust its numbers.`} head={["Hand", "Shooting %", "On-Goal %"]} rows={HANDS.map((h) => [h, handed.filter((s) => s.r.t.hand === h).map((s) => s.r)] as const).filter(([, l]) => l.length).map(([h, l]) => line(h, l))} />
-        <section><h2>{player || "Every shot"}{gameId ? ", this game" : ", all season"}</h2><p className="hint">From the official play-by-play, plus your fixes. These don't need a spot.</p><StatList stats={BASIC.map((s) => ({ ...s, text: s.value(rows) }))} /></section>
+          <li key={g.id}><span><b>{label(g)}</b><br /><small>{niceDate(g.date)}<br />Field {n} of {list.length}, cage {on.filter((s) => s.r.t.cage && !isMiss(s.r.t.cage)).length} of {on.length}</small></span><a className="button" href={`#/game/${g.id}/shots`} onClick={() => openQuick(g.id)}>{todo ? "Mark shots" : "Open"}</a></li>); })}</ul></>}
+        <Table title="By spot on the field" note="Only shots with a spot marked, so games still being marked can make these lean one way. Left and right are as the shooter sees it, facing the cage." head={["Spot", "Shooting %", "On-Goal %"]} rows={byArea.map((g) => line(g.name, g.rows.map((s) => s.r)))} />
+        <Table title="By shooting hand" note={`The top hand on his stick. ${handed.length} of ${plural(his.length, "shot")} ${his.length === 1 ? "has" : "have"} one marked, so games still being marked can make these lean one way.`} head={["Hand", "Shooting %", "On-Goal %"]} rows={HANDS.map((h) => [h, handed.filter((s) => s.r.t.hand === h).map((s) => s.r)] as const).filter(([, l]) => l.length).map(([h, l]) => line(h, l))} />
+        <section><h2>{player || "Every shot"}{gameId ? ", this game" : ", all season"}</h2><p className="hint">From the official play-by-play, plus fixes from film. These don't need a spot.</p><StatList stats={BASIC.map((s) => ({ ...s, text: s.value(rows) }))} /></section>
         {!player && <Table title="By shooter" note="Every shot, with or without a spot." head={["Player", "Shooting %", "On-Goal %"]} rows={players.map((g) => line(g.name, g.rows.map((s) => s.r)))} />}
       </>}
     </>

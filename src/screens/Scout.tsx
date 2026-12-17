@@ -10,6 +10,7 @@ import { Row, Table, useTagger } from "../tagging";
 import type { ScoutGoalie, ShotTags } from "../types";
 import { niceDate, plural } from "../ui";
 import { quarterName } from "./ImportPlays";
+import { VIEW } from "../lib/view";
 
 /** Other schools' pages don't say home or away reliably, so only our own games say "at". */
 const vsAt = (r: ScoutRow) => `${r.ours && r.site === "Away" ? "at" : "vs."} ${r.against}`;
@@ -64,14 +65,14 @@ export function Scout() {
   const seasons = [...new Set(data.map((x) => x.g.season))];
   return (
     <>
-      <header className="top"><div><h1>Goalie scout</h1><p>{seasons.length ? `${seasons.join(", ")} opponents. ` : ""}Mark where each goal these goalies gave up{seasons.length ? ` in ${seasons[0] - 1}` : ""} came from and where it went.</p></div></header>
+      <header className="top"><div><h1>Goalie scout</h1><p>{seasons.length ? `${seasons.join(", ")} opponents. ` : ""}{VIEW ? "Where" : "Mark where"} each goal these goalies gave up{seasons.length ? ` in ${seasons[0] - 1}` : ""} came from and where it went.</p></div></header>
       {data.length > 0 && <ul className="rows gamelist">{data.map(({ g, all, done }) => (
         <li key={g.id}><span><b>{g.team}: {g.number && `#${g.number} `}{g.name}</b><br />
           <small>{about(g)}<br />
             {line(g)}{line(g) && <br />}
             {all ? `${done} of ${plural(all, "goal")} marked` : g.last.games ? "No goals to mark" : ""}</small></span>
-          <a className="button" href={`#/scout/${g.id}`} onClick={() => all && done < all && localStorage.setItem(`goalie-tab-${g.id}`, "mark")}>{all && done < all ? "Mark goals" : "Open"}</a></li>))}</ul>}
-      <ScoutLoader first={!data.length} />
+          <a className="button" href={`#/scout/${g.id}`} onClick={() => !VIEW && all && done < all && localStorage.setItem(`goalie-tab-${g.id}`, "mark")}>{all && done < all && !VIEW ? "Mark goals" : "Open"}</a></li>))}</ul>}
+      {VIEW ? !data.length && <p className="empty">No goalie scout shared yet.</p> : <ScoutLoader first={!data.length} />}
     </>
   );
 }
@@ -101,6 +102,7 @@ export function GoaliePage({ id }: { id: string }) {
       <span className="did" role="status">{tab === "mark" && history[history.length - 1]?.done}</span>
       {tab === "mark" && <button disabled={!history.length} onClick={undoLast}>Undo</button>}</header>
   );
+  if (VIEW) return <div><header className="slim stick goaliehead"><a className="back" href="#/scout">Goalie scout</a><h1 title={`${g.name}, ${g.team}`}>{g.name}, {g.team}</h1><p className="count">{rows.length ? `${rows.length - left} of ${rows.length} goals marked` : ""}</p></header><GoalieMaps g={g} rows={rows} /></div>;
   if (tab === "map" || !r) return <div>{header}<GoalieMaps g={g} rows={rows} /></div>;
 
   /** The double-tap guard goes by the question, so a second tap can't clear what the first one picked. */
@@ -166,14 +168,14 @@ function GoalieMaps({ g, rows }: { g: ScoutGoalie; rows: ScoutRow[] }) {
   const table = (key: "hand" | "feet" | "how", opts: readonly string[]) => { const had = list.filter((x) => x.r.t[key]); return !had.length ? [] : opts.map((o) => share(had, o, (x) => x.r.t[key] === o)).filter((x) => !x[1].startsWith("0%")); };
   /** Reads what's saved first, so a note typed right after picking his hand can't undo the hand. */
   const setGoalie = (patch: Partial<Pick<ScoutGoalie, "hand" | "notes">>) => saveGoalie(g.id, patch);
-  const marked = (key: "hand" | "feet" | "how") => { const n = list.filter((x) => x.r.t[key]).length; return `${n} of ${plural(list.length, "goal")} ${n === 1 ? "has" : "have"} it marked${n < list.length ? ", so finish them before you trust this" : ""}.`; };
+  const marked = (key: "hand" | "feet" | "how") => { const n = list.filter((x) => x.r.t[key]).length; return `${n} of ${plural(list.length, "goal")} ${n === 1 ? "has" : "have"} it marked${n < list.length ? ", so treat this as a hint" : ""}.`; };
   const who = (x: ScoutRow) => `${x.r.names.shooter || "Unknown"} (${vsAt(x)})`;
   return (
     <>
       <section className="goalienote">
         <p>{about(g)}.{line(g) && ` ${line(g)}.`}</p>
-        <Row label="Is he a righty or lefty?" hint="Optional. Splits goals into stick side and off side">{HANDS.map((h) => <button key={h} aria-pressed={g.hand === h} onClick={() => void setGoalie({ hand: g.hand === h ? "" : h })}>{h}</button>)}</Row>
-        <label className="notes">Notes<textarea rows={3} value={notes} onChange={(e) => { setNotes(e.target.value); typed.current = e.target.value; clearTimeout(timer.current); timer.current = window.setTimeout(keep, 800); }} onBlur={keep} placeholder="What you see on film" /></label>
+        {VIEW ? <>{g.hand && <p>He's a {g.hand === "Right" ? "righty" : "lefty"}.</p>}{g.notes && <p className="notes">{g.notes}</p>}</> : <><Row label="Is he a righty or lefty?" hint="Optional. Splits goals into stick side and off side">{HANDS.map((h) => <button key={h} aria-pressed={g.hand === h} onClick={() => void setGoalie({ hand: g.hand === h ? "" : h })}>{h}</button>)}</Row>
+        <label className="notes">Notes<textarea rows={3} value={notes} onChange={(e) => { setNotes(e.target.value); typed.current = e.target.value; clearTimeout(timer.current); timer.current = window.setTimeout(keep, 800); }} onBlur={keep} placeholder="What you see on film" /></label></>}
       </section>
       {!rows.length ? <p className="empty">No goals on film for him.</p> : <>
         <p className="hint">Goals only, no saves. A busy spot may just be where teams shoot most, not a spot he's bad at.</p>
@@ -184,7 +186,7 @@ function GoalieMaps({ g, rows }: { g: ScoutGoalie; rows: ScoutRow[] }) {
         </div>
         {view === "3d" ? <div className="foldbox">
           <Fold shots={drawn.map((x) => ({ id: x.r.id, x: x.r.t.x!, y: x.r.t.y!, box: x.r.t.cage, goal: true, who: who(x), about: `${niceDate(x.date)}. ${quarterName(x.r.period)}, ${x.r.clock}. ${x.r.t.cage}, from ${plural(Math.round(yardsOut(x.r.t.x!, x.r.t.y!)), "yard")}.` }))} />
-          <p className={drawn.length + unsure < list.length ? "warnbox" : "good"}><b>{drawn.length} of {plural(list.length, "goal")} {drawn.length === 1 ? "is" : "are"} drawn.</b>{drawn.length + unsure < list.length && " A goal needs its field spot and its box, so mark the rest first."}</p>
+          <p className={drawn.length + unsure < list.length ? "warnbox" : "good"}><b>{drawn.length} of {plural(list.length, "goal")} {drawn.length === 1 ? "is" : "are"} drawn.</b>{drawn.length + unsure < list.length && (VIEW ? " A goal needs its field spot and its box to be drawn." : " A goal needs its field spot and its box, so mark the rest first.")}</p>
         </div> : <div className="seasonmap">
           <div>
             <h2>Where the shooter was</h2>
@@ -196,12 +198,12 @@ function GoalieMaps({ g, rows }: { g: ScoutGoalie; rows: ScoutRow[] }) {
           </div>
           <div className="cagemap">
             <h2>Where they went in</h2>
-            <p className={boxed.length + unsure < list.length ? "warnbox" : "good"}><b>{boxed.length} of {plural(list.length, "goal")} {boxed.length === 1 ? "has" : "have"} a box marked.</b>{unsure > 0 && ` You couldn't tell on ${unsure} more.`}</p>
+            <p className={boxed.length + unsure < list.length ? "warnbox" : "good"}><b>{boxed.length} of {plural(list.length, "goal")} {boxed.length === 1 ? "has" : "have"} a box marked.</b>{unsure > 0 && ` ${unsure} more couldn't be seen on film.`}</p>
             <Cage goalsOnly show={(c) => (inBox(c) ? <b>{inBox(c)}</b> : null)} shade={(c) => inBox(c) / busiest} />
             <p className="hint">As the shooter sees it. Each number is goals to that box. Darker means more.</p>
           </div>
         </div>}
-        {boxed.length > 0 && !g.hand && <p className="hint">Pick righty or lefty above to see stick side and off side.</p>}
+        {boxed.length > 0 && !g.hand && !VIEW && <p className="hint">Pick righty or lefty above to see stick side and off side.</p>}
         <Table title="Stick side or off side" note={`Of the ${plural(boxed.length, "goal")} with a box marked. He's a ${g.hand === "Right" ? "righty" : "lefty"}, so his stick side is the shooter's ${g.hand === "Right" ? "left" : "right"}.`}
           head={["Side", "Share of goals"]} rows={!boxed.length || !g.hand ? [] : ["Stick side", "Off side", "Straight on (middle)"].map((s) => share(boxed, s, (x) => side(x.r.t.cage, g.hand) === s))} />
         <Table title="How high" note={`Of the ${plural(boxed.length, "goal")} with a box marked.`} head={["Height", "Share of goals"]}

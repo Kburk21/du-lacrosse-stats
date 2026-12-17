@@ -1,3 +1,4 @@
+import { VIEW } from "./view";
 import Dexie, { type Table } from "dexie";
 import { DU_ID, type Faceoff, type Game, type Play, type Player, type Possession, type Rec, type ScoutGame, type ScoutGoalie, type Shot, type Team } from "../types";
 
@@ -33,7 +34,8 @@ export class StatsDB extends Dexie {
     });
   }
 }
-export const db = new StatsDB();
+/** The staff page keeps its own copy, so it can never touch the coach's work on the same device. */
+export const db = new StatsDB(VIEW ? "du-lacrosse-view" : "du-lacrosse-stats");
 
 export const slug = (s: string) =>
   s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");

@@ -29,11 +29,11 @@ export function ShotStats({ rows, name }: { rows: ShotRow[]; name: (id: string, 
   return (
     <>
       <section><h2>Every shot</h2>
-        <p className="hint">Every shot from the official play-by-play, plus any fixes you made. You don't have to finish tagging first.</p>
+        <p className="hint">Every shot from the official play-by-play, plus fixes from film. These don't need the shots tagged.</p>
         <StatList stats={BASIC.map((s) => ({ ...s, text: s.value(real) }))} />
         {changed && <p>The official sheet has {plural(sheet.length, "shot")}, {saves("Goal") + saves("Saved")} on goal.</p>}
       </section>
-      {done.length < real.length && <p className="warnbox">{done.length ? `Not finished. Everything below uses only the ${done.length} of ${real.length} shots you've tagged.` : `The chart and the rest show up as you tag. None of the ${real.length} shots are finished yet.`} Shots with only a spot marked are on the <a href="#/map">Shot map</a>.</p>}
+      {done.length < real.length && <p className="warnbox">{done.length ? `Not finished. Everything below uses only the ${done.length} of ${real.length} shots tagged so far.` : `The chart and the rest show up as shots are tagged. None of the ${real.length} shots are finished yet.`} Shots with only a spot marked are on the <a href="#/map">Shot map</a>.</p>}
       {done.length > 0 && <>
         <section><h2>Shot chart</h2>
           <div className="filters"><select aria-label="Whose shots" value={only} onChange={(e) => setOnly(e.target.value)}><option value="">Everyone ({done.length})</option>{groups(done, shooter).map((g) => <option key={g.name} value={g.name}>{g.name} ({g.rows.length})</option>)}</select></div>
@@ -46,7 +46,7 @@ export function ShotStats({ rows, name }: { rows: ShotRow[]; name: (id: string, 
           </div>
         </section>
         {byShooter}
-        <section><h2>From your tags</h2><StatList stats={FILM.map((s) => ({ ...s, text: s.value(done) }))} /><p className="hint">Tap any number to see what it means.</p></section>
+        <section><h2>From film tags</h2><StatList stats={FILM.map((s) => ({ ...s, text: s.value(done) }))} /><p className="hint">Tap any number to see what it means.</p></section>
         {split("Contested or not", "Contested", (r) => r.t.contested)}
         {split("Feet set or on the run", "Feet", (r) => r.t.feet)}
         {split("A or B shot", "Shot", (r) => r.t.grade)}
@@ -54,7 +54,7 @@ export function ShotStats({ rows, name }: { rows: ShotRow[]; name: (id: string, 
         {split("How he got it", "How", (r) => r.t.how)}
         {split("By shooting hand", "Hand", (r) => r.t.hand, "The top hand on his stick. If he shot one-handed, the hand on the stick.")}
         {split("By arm angle", "Arm angle", (r) => r.t.arm)}
-        {types.length > 0 && <Table title="By type of shot" note="Only shots you marked. One shot can be in more than one row." head={["Type", "Shooting %", "On-Goal %"]} rows={types.map(([x, l]) => line(x, l))} />}
+        {types.length > 0 && <Table title="By type of shot" note="Only shots with a type marked. One shot can be in more than one row." head={["Type", "Shooting %", "On-Goal %"]} rows={types.map(([x, l]) => line(x, l))} />}
         {split("Settled or not", "Offense was", (r) => r.t.setting)}
         {split("By situation", "Situation", (r) => r.t.situation)}
       </>}
