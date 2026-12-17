@@ -37,13 +37,14 @@ export function Field({ spot, onSpot, children, label }: { spot?: { x: number; y
 /*
  * Light blue guide lines, drawn under the men's lines (coach asked, Dec 17, 2026).
  * Women's markings (NFHS girls rules, Rule 1, Diagram 3): everything is measured from the center of the goal line,
- * the same spot as our goal. Goal circle 2.6 m. The 8-meter arc is 10.6 m from that center (8 m from the circle),
+ * which sits 5 yards behind our goal line on a shared field. Goal circle 2.6 m. The 8-meter arc is 10.6 m from that center (8 m from the circle),
  * closed by straight lines from the circle at 45 degrees, with hash marks every 4 m and two on the goal line extended.
  * The 12-meter fan is a half circle 14.6 m from the center, closed along the goal line extended.
  * Football lines assume our 110-yard field sits in the middle of a 120-yard football field: midfield is the 50,
  * our goal line is the 10, the restraining line is the 30. College hashes are 40 feet apart.
  */
-const M = 1 / 0.9144, GX = 30, GY = 15;
+/** Women's goal line: 5 yards behind ours (their goals 90 yards apart, ours 80), as on a shared college field. Coach: "the women's crease is behind the men's crease." */
+const M = 1 / 0.9144, GX = 30, GY = 10;
 const out = (r: number, deg: number) => { const a = (deg * Math.PI) / 180; return `${(GX + r * Math.sin(a)).toFixed(2)} ${(GY + r * Math.cos(a)).toFixed(2)}`; };
 const CIRCLE = 2.6 * M, ARC = 10.6 * M, FAN = 14.6 * M, TICK = 0.17;
 const arcTicks = [0, 4, -4, 8, -8].map((m) => (m / 10.6) * (180 / Math.PI)).map((d) => `M${out(ARC - TICK, d)}L${out(ARC + TICK, d)}`).join("");
@@ -63,7 +64,7 @@ export function Guides() {
   return <g className="guides" aria-hidden="true">
     <path d={FOOTBALL} />
     {YARDS.filter((y) => yardNumber(y) % 10 === 0 && yardNumber(y) > 0).map((y) => [GX - 18.7, GX + 18.7].map((x) => <text key={`${x}-${y}`} x={x} y={y}>{yardNumber(y)}</text>))}
-    <circle cx={GX} cy={GY} r={CIRCLE} /><path d={WOMEN} />
+    <circle cx={GX} cy={GY} r={CIRCLE} /><path d={WOMEN} /><path d={`M${GX - 1} ${GY}H${GX + 1}L${GX} ${GY - 2.3}Z`} />
   </g>;
 }
 
