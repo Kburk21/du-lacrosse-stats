@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type PointerEvent, type ReactNode } from "react";
-import { heat } from "./lib/heat";
+import { BLUE, RED, heat, rampColor, splitColors } from "./lib/heat";
 import { CAGE, MISSES } from "./lib/shots";
 
 // The part of the field shots come from: 50 yards wide and 40 yards out from the end line, with the cage at the top.
@@ -34,21 +34,22 @@ export function Field({ spot, onSpot, children, label }: { spot?: { x: number; y
 }
 
 /** One colour, light to dark: darker means more shots from there. */
-export const HEAT_STEPS = [[0, 251, 226, 214, 0], [0.12, 247, 205, 188, 0.75], [0.4, 226, 130, 112, 0.85], [0.7, 183, 45, 55, 0.9], [1, 102, 8, 30, 0.95]] as const;
-export const heatColor = (n: number) => {
-  const k = Math.max(1, HEAT_STEPS.findIndex((s) => n <= s[0])), a = HEAT_STEPS[k - 1], b = HEAT_STEPS[k], t = (n - a[0]) / (b[0] - a[0]);
-  return [1, 2, 3, 4].map((i) => a[i] + (b[i] - a[i]) * t);
-};
-/** The heat map, drawn over the field. */
-export function HeatLayer({ spots }: { spots: { x: number; y: number }[] }) {
-  const key = spots.map((s) => `${s.x},${s.y}`).join(" ");
+export const heatColor = (n: number) => rampColor(RED, n);
+/**
+ * The heat map, drawn over the field. `tone`: red (the old one-colour map), blue (goals only),
+ * or split, where goals are blue and shots that didn't score are red on the same map.
+ */
+export function HeatLayer({ spots, tone = "red" }: { spots: { x: number; y: number; goal?: boolean }[]; tone?: "red" | "blue" | "split" }) {
+  const key = tone + spots.map((s) => `${s.x},${s.y},${s.goal ? 1 : 0}`).join(" ");
   const url = useMemo(() => {
     if (!spots.length) return "";
     const h = heat(spots, LEFT, WIDE, DEEP), c = document.createElement("canvas"), g = c.getContext("2d");
     c.width = h.across; c.height = h.down;
     if (!g) return "";
+    const part = (goal: boolean) => { const list = spots.filter((s) => !!s.goal === goal); return list.length ? heat(list, LEFT, WIDE, DEEP).cells : h.cells.map(() => 0); };
+    const colors = tone === "split" ? splitColors(part(true), part(false)) : h.cells.map((n) => rampColor(tone === "blue" ? BLUE : RED, n));
     const img = g.createImageData(h.across, h.down);
-    h.cells.forEach((n, i) => { const [r, gr, b, a] = heatColor(n); img.data.set([r, gr, b, a * 255], i * 4); });
+    colors.forEach(([r, gr, b, a], i) => img.data.set([r, gr, b, a * 255], i * 4));
     g.putImageData(img, 0, 0);
     return c.toDataURL();
   }, [key]);

@@ -5,7 +5,7 @@ import { Fold } from "../Fold";
 import { groups, percent } from "../lib/counts";
 import { db } from "../lib/db";
 import { playerNumbers } from "../lib/faceoffs";
-import { BASIC, AREAS, HANDS, cageMarked, counts, isMiss, needsMark, onGoal, UNSURE, loadShots, place, yardsOut, type ShotRow } from "../lib/shots";
+import { BASIC, AREAS, CONTESTED, HANDS, cageMarked, counts, isMiss, needsMark, onGoal, UNSURE, loadShots, place, yardsOut, type ShotRow } from "../lib/shots";
 import { StatList, Table } from "../tagging";
 import type { Game } from "../types";
 import { niceDate, plural } from "../ui";
@@ -19,7 +19,7 @@ const SHOW = [["", "All shots"], ["goal", "Goals only"], ["no", "Shots that didn
 
 /** Every shot from every game. The map uses any shot with a spot, even if the rest of it isn't tagged yet. */
 export function SeasonMap() {
-  const [season, setSeason] = useState(0), [gameId, setGame] = useState(""), [player, setPlayer] = useState(""), [show, setShow] = useState(""), [hand, setHand] = useState(""), [view, setView] = useState<"heat" | "dots" | "3d">("heat"), dots = view === "dots";
+  const [season, setSeason] = useState(0), [gameId, setGame] = useState(""), [player, setPlayer] = useState(""), [show, setShow] = useState(""), [hand, setHand] = useState(""), [guarded, setGuarded] = useState(""), [colors, setColors] = useState(() => localStorage.getItem("heatColors") ?? "split"), [view, setView] = useState<"heat" | "dots" | "3d">("heat"), dots = view === "dots";
   const data = useLiveQuery(async () => {
     const games = (await db.games.orderBy("date").toArray()).filter((g) => !g.deleted), names = new Map((await db.teams.toArray()).map((t) => [t.id, t.name]));
     const shots = (await Promise.all(games.map(async (game) => {
@@ -32,7 +32,7 @@ export function SeasonMap() {
   const seasons = [...new Set(data.games.map((g) => g.season))].sort((a, b) => b - a), year = seasons.includes(season) ? season : seasons[0];
   const games = data.games.filter((g) => g.season === year), all = data.shots.filter((s) => s.game.season === year);
   const label = (g: Game) => `${vs(g.site)} ${data.names.get(g.opponentId) ?? "Unknown team"}`;
-  const inGame = all.filter((s) => !gameId || s.game.id === gameId), his = inGame.filter((s) => !player || s.who === player), mine = his.filter((s) => !hand || s.r.t.hand === hand);
+  const inGame = all.filter((s) => !gameId || s.game.id === gameId), his = inGame.filter((s) => !player || s.who === player), mine = his.filter((s) => (!hand || s.r.t.hand === hand) && (!guarded || s.r.t.contested === guarded));
   const handed = his.filter((s) => s.r.t.hand);
   const picked = mine.filter((s) => !show || (s.r.t.result === "Goal") === (show === "goal"));
   const spots = picked.filter((s) => s.r.t.x !== null && s.r.t.y !== null), marked = mine.filter((s) => s.r.t.x !== null && s.r.t.y !== null);
@@ -50,6 +50,8 @@ export function SeasonMap() {
     return list.length ? <span className="box"><b>{list.length}</b>{!show && <small>{plural(goals, "goal")}</small>}</span> : null;
   };
   const what = show === "goal" ? "goal" : "shot";
+  // Goals are blue and shots that didn't score are red everywhere in the app. "One color" is the first heat map.
+  const tone = colors === "one" ? "red" : show === "goal" ? "blue" : show === "no" ? "red" : "split";
   return (
     <>
       <header className="top"><div><h1>Season shot map</h1><p>{plural(games.length, "game")}, {plural(all.length, "Denver shot")}</p></div></header>
@@ -60,6 +62,8 @@ export function SeasonMap() {
           <select aria-label="Player" value={player} onChange={(e) => setPlayer(e.target.value)}><option value="">Everyone</option>{players.map((p) => <option key={p.name} value={p.name}>{p.name} ({plural(p.rows.length, "shot")})</option>)}</select>
           <select aria-label="Which shots" value={show} onChange={(e) => setShow(e.target.value)}>{SHOW.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select>
           <select aria-label="Shooting hand" value={hand} onChange={(e) => setHand(e.target.value)}><option value="">Either hand</option>{HANDS.map((h) => <option key={h} value={h}>{h} hand</option>)}</select>
+          <select aria-label="Contested or not" value={guarded} onChange={(e) => setGuarded(e.target.value)}><option value="">Contested or not</option>{CONTESTED.map((c) => <option key={c} value={c}>{c}</option>)}</select>
+          {view === "heat" && <select aria-label="Heat map colors" value={colors} onChange={(e) => { setColors(e.target.value); localStorage.setItem("heatColors", e.target.value); }}><option value="split">Goals blue, didn't score red</option><option value="one">One color</option></select>}
           <div className="choices tabs"><button aria-pressed={view === "heat"} onClick={() => setView("heat")}>Heat map</button><button aria-pressed={dots} onClick={() => setView("dots")}>Every shot</button><button aria-pressed={view === "3d"} onClick={() => setView("3d")}>3D</button></div>
         </div>
         {view === "3d" ? <div className="foldbox">
@@ -70,13 +74,14 @@ export function SeasonMap() {
         <div className="seasonmap">
           <div>
             <h2>Where they came from</h2>
-            <p className={spots.length < picked.length ? "warnbox" : "good"}><b>{spots.length} of {plural(picked.length, what)} {picked.length === 1 ? "has" : "have"} a spot.</b>{spots.length < picked.length && " The map only shows those. The official sheet doesn't say where shots came from, so spots come from film."}{hand && ` ${handed.length} of ${plural(his.length, "shot")} ${his.length === 1 ? "has" : "have"} a hand marked.`}</p>
+            <p className={spots.length < picked.length ? "warnbox" : "good"}><b>{spots.length} of {plural(picked.length, what)} {picked.length === 1 ? "has" : "have"} a spot.</b>{spots.length < picked.length && " The map only shows those. The official sheet doesn't say where shots came from, so spots come from film."}{hand && ` ${handed.length} of ${plural(his.length, "shot")} ${his.length === 1 ? "has" : "have"} a hand marked.`}{guarded && ` ${his.filter((x) => x.r.t.contested).length} of ${plural(his.length, "shot")} ${his.length === 1 ? "has" : "have"} contested or not marked.`}</p>
             <Field label={`Season shot map, ${plural(spots.length, what)}`}>
               {dots ? [...spots].sort((a, b) => Number(a.r.t.result === "Goal") - Number(b.r.t.result === "Goal")).map((s) => <g key={s.r.id}><title>{`${s.who}, ${s.r.t.result}, ${label(s.game)}`}</title><ShotDot x={s.r.t.x!} y={s.r.t.y!} result={s.r.t.result} /></g>)
-                : <HeatLayer spots={spots.map((s) => ({ x: s.r.t.x!, y: s.r.t.y! }))} />}
+                : <HeatLayer tone={tone} spots={spots.map((s) => ({ x: s.r.t.x!, y: s.r.t.y!, goal: s.r.t.result === "Goal" }))} />}
             </Field>
             {dots ? <p className="legend"><span><svg viewBox="-1 -1 2 2"><ShotDot x={0} y={0} result="Goal" /></svg>Goal</span><span><svg viewBox="-1 -1 2 2"><ShotDot x={0} y={0} result="Saved" /></svg>Saved</span><span><svg viewBox="-1 -1 2 2"><ShotDot x={0} y={0} result="Missed" /></svg>Missed, pipe, blocked or not listed</span></p>
-              : <p className="legend"><span>Fewer {what}s<i className="ramp" />More {what}s</span><span>Darkest = the busiest spot in this view</span></p>}
+              : tone === "split" ? <p className="legend"><span><i className="key goal" />Goals</span><span><i className="key red" />Didn't score</span><span>Blue is drawn over red. Each color has its own scale: the darkest blue is where the most goals came from, the darkest red where the most misses and saves came from. There are fewer goals, so don't compare blue to red by darkness.</span></p>
+              : <p className="legend"><span>Fewer {show === "no" ? "shots that didn't score" : `${what}s`}<i className={tone === "blue" ? "ramp blue" : "ramp"} />More</span><span>Darkest = the busiest spot in this view</span></p>}
           </div>
           <div className="cagemap">
             <h2>Where they went</h2>
