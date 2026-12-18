@@ -1,6 +1,7 @@
 import { STATS } from "../lib/faceoffs";
 import { BASIC, FILM } from "../lib/shots";
 import { StatList } from "../tagging";
+import { POSSESSION, TEAM } from "../lib/teamStats";
 
 const OFFICIAL = { id: "officialWin", name: "Faceoff Win % (official)", what: "How often we got the first clear possession on a faceoff.", how: "Official wins ÷ official faceoffs. It counts even if we lost the ball right after.", why: "It's the number in the box score. It can be higher than Faceoff to Attack %." };
 
@@ -17,6 +18,8 @@ const STICK_SIDE = { id: "stickSide", name: "Stick side and off side", what: "Wh
 export const Glossary = () => (
   <>
     <header className="top"><div><h1>Stat glossary</h1><p>Every number in the app. Tap one to see what it means.</p></div></header>
+    <section><h2>Possessions</h2><StatList stats={POSSESSION} /></section>
+    <section><h2>Team numbers</h2><StatList stats={TEAM} /></section>
     <section><h2>Faceoffs</h2><StatList stats={[OFFICIAL, ...STATS]} /></section>
     <section><h2>Season shot map</h2><StatList stats={[MAP, CAGE_MAP, FOLD]} /></section>
     <section><h2>Goalie scout</h2><StatList stats={[SCOUT_SAVE, SCOUT_SHARE, STICK_SIDE]} /></section>

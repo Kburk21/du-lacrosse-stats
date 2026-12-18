@@ -9,6 +9,7 @@ import { Possessions } from "./screens/Possessions";
 import { Faceoffs } from "./screens/Faceoffs";
 import { Shots } from "./screens/Shots";
 import { SeasonMap } from "./screens/SeasonMap";
+import { SeasonStats } from "./screens/SeasonStats";
 import { GoaliePage, Scout } from "./screens/Scout";
 import { Glossary } from "./screens/Glossary";
 import { GamePage } from "./screens/GamePage";
@@ -79,13 +80,13 @@ export function App() {
     <>
       <nav>
         <strong>DU Lacrosse Stats</strong>
-        {tab("games", "Games")}{tab("map", "Shot map")}{tab("scout", "Goalie scout")}{tab("rosters", "Rosters")}{tab("glossary", "Glossary")}{tab("backup", "Backup")}
+        {tab("games", "Games")}{tab("season", "Season stats")}{tab("map", "Shot map")}{tab("scout", "Goalie scout")}{tab("rosters", "Rosters")}{tab("glossary", "Glossary")}{tab("backup", "Backup")}
         <StatusChip />
       </nav>
       {updateReady && <div className="banner">A new version of the app is ready. <button onClick={() => updateServiceWorker(true)}>Update now</button></div>}
       {inSafariTab && <div className="banner">Before you start: tap Share, then <b>Add to Home Screen</b>, and open the app from that icon. Games entered here in Safari won't show up there.</div>}
       <main>
-        {screen === "game" && id ? (part === "import" ? <ImportPlays key={id} id={id} /> : part === "possessions" ? <Possessions key={id} id={id} /> : part === "faceoffs" ? <Faceoffs key={id} id={id} /> : part === "shots" ? <Shots key={id} id={id} /> : <GamePage id={id} />) : screen === "map" ? <SeasonMap /> : screen === "scout" ? (id ? <GoaliePage key={id} id={id} /> : <Scout />) : screen === "rosters" ? <Rosters /> : screen === "backup" ? <Backup /> : screen === "glossary" ? <Glossary /> : <Games />}
+        {screen === "game" && id ? (part === "import" ? <ImportPlays key={id} id={id} /> : part === "possessions" ? <Possessions key={id} id={id} /> : part === "faceoffs" ? <Faceoffs key={id} id={id} /> : part === "shots" ? <Shots key={id} id={id} /> : <GamePage id={id} />) : screen === "map" ? <SeasonMap /> : screen === "season" ? <SeasonStats /> : screen === "scout" ? (id ? <GoaliePage key={id} id={id} /> : <Scout />) : screen === "rosters" ? <Rosters /> : screen === "backup" ? <Backup /> : screen === "glossary" ? <Glossary /> : <Games />}
       </main>
       <ToastHost /><AskHost />
     </>

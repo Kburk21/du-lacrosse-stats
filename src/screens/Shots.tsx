@@ -10,6 +10,7 @@ import type { Player, ShotTags } from "../types";
 import { Choice, ClockPad, Modal, ask, readClock } from "../ui";
 import { quarterName } from "./ImportPlays";
 import { ShotStats } from "./ShotStats";
+import { STEP } from "../lib/teamStats";
 
 /** Set by the shot map, to open a game right on Quick spots. */
 let quickNext = "";
@@ -154,7 +155,7 @@ export function Shots({ id }: { id: string }) {
   const assist = assisted(r) ? name(t.assist, r.names.assist) : "";
   const need = (what: string) => r.missing.includes(what);
 
-  const extra = (x: string, text = x) => { const on = t.extras.includes(x); return <button key={x} aria-pressed={on} onClick={() => save(r, `${on ? "cleared " : ""}${x}`, (now) => ({ extras: now.extras.includes(x) ? now.extras.filter((y) => y !== x) : [...now.extras.filter((y) => !(BOUNCE.includes(x) && BOUNCE.includes(y))), x] }))}>{text}</button>; };
+  const extra = (x: string, text = x) => { const on = t.extras.includes(x); return <button key={x} aria-pressed={on} onClick={() => save(r, `${on ? "cleared " : ""}${x}`, (now) => ({ extras: now.extras.includes(x) ? now.extras.filter((y) => y !== x) : [...now.extras.filter((y) => !(BOUNCE.includes(x) && BOUNCE.includes(y)) && !(STEP.includes(x) && STEP.includes(y))), x] }))}>{text}</button>; };
 
   return (
     <div className="fit">
@@ -189,6 +190,7 @@ export function Shots({ id }: { id: string }) {
               <Row label="His feet" need={need("feet set or on the run")}>{one("feet", "Feet", FEET)}</Row>
               <Row label="Shooting hand" hint="Top hand. Optional">{one("hand", "Hand", HANDS)}</Row>
               <Row label="A or B shot" hint="Optional until it's defined">{one("grade", "Grade", GRADES)}</Row>
+              {t.result === "Blocked" && <Row label="Step down?" hint="Optional">{STEP.map((x) => extra(x, x === "Step down" ? "Yes" : "No"))}</Row>}
               <Row label="Notes"><Notes value={t.notes} onSave={(notes) => add(() => tagShot(id, r, () => ({ notes })), "That note didn't save. Try again.")} /></Row>
               <details open={more || !t.result}><summary onClick={(e) => { e.preventDefault(); if (t.result) showMore(!more); }}>Extra tags and fixes</summary>
                 <p className="hint">All optional. Skip any you don't want.</p>
