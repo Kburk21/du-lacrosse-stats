@@ -225,3 +225,6 @@ a.button { display: inline-flex; align-items: center; min-height: 48px; padding:
 /* Eight tabs: keep each on one line, and tighten on laptop widths. */
 nav a, nav strong { white-space: nowrap; }
 @media (max-width: 1400px) { nav a { padding: 0 12px; } nav strong { margin-right: 8px; } }
+/* Goalie page on short laptop screens: one more row (In cage / Out of cage) has to fit above the cage. */
+@media (max-height: 780px) and (min-width: 821px) { .goalieq .quickhead button { min-height: 31px; padding-top: 2px; padding-bottom: 2px; } .goalieq .quickhead h2 { font-size: 16px; margin: 0; } .goalieq .quick .who, .goalieq .who { font-size: 16px; } .goalieq .goal-area.only .cage-grid { aspect-ratio: 10 / 3.2; } .goalieq .pairs .tagrow { gap: 6px; } }
+.goalieq .tagrow[aria-label="Goalie"] button { white-space: nowrap; padding-left: 6px; padding-right: 6px; }

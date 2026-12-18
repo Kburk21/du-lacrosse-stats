@@ -4,6 +4,12 @@ import type { PlayByPlay, RawPlay } from "./playbyplay";
 import { cleanName } from "./roster";
 import { blankShot, loadShots, needsMark, type ShotRow } from "./shots";
 
+/** Saved in extras on a goal when the goalie wasn't in the cage (out chasing, or pulled). Those goals are left off his maps and need no marks. */
+export const OUT = "Out of cage";
+export const outOfCage = (t: ShotTags) => t.extras.includes(OUT);
+/** A goal still to mark: not out of the cage, and missing its spot or box. */
+export const toMark = (t: ShotTags) => !outOfCage(t) && needsMark(t);
+
 /** "Sam Keeper", "KEEPER, Sam" and "S. Keeper" all come out "s keeper". */
 export const goalieKey = (s: string) => {
   const w = cleanName(s).toLowerCase().replace(/[^a-z ]/g, " ").trim().split(/\s+/).filter(Boolean);
@@ -69,7 +75,7 @@ const rowFor = (game: ScoutGame, g: ScoutGoal, n: number, rec?: Shot): ShotRow =
   const t: ShotTags = { ...blankShot, situation: g.manUp ? "Man-up" : "", ...tags, result: "Goal" };
   return {
     id: scoutShotId(game.id, g, n), number: n, side: "them", period: g.period, clock: g.clock, source: "sheet", official: "Goal",
-    names: { shooter: g.shooter, assist: g.assist }, t, score: [0, 0], real: true, started: !!rec, done: !needsMark(t), missing: [], warnings: [], rec,
+    names: { shooter: g.shooter, assist: g.assist }, t, score: [0, 0], real: true, started: !!rec, done: !toMark(t), missing: [], warnings: [], rec,
   };
 };
 export const scoutShotId = (gameId: string, g: ScoutGoal, n: number) => `sc-${gameId.slice(6)}-${g.period}-${g.clock.replace(":", "") || "x"}-${n}`;

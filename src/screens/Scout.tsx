@@ -4,8 +4,8 @@ import { Cage, Field, HeatLayer, ShotDot } from "../Field";
 import { Fold } from "../Fold";
 import { groups, percent, tally } from "../lib/counts";
 import { db } from "../lib/db";
-import { addScout, goalieRows, readScout, saveGoalie, type ScoutFile, type ScoutRow } from "../lib/scout";
-import { AREAS, BOUNCE, FEET, HANDS, HOW, UNSURE, cageMarked, needsMark, place, tagShot, yardsOut } from "../lib/shots";
+import { OUT, addScout, goalieRows, outOfCage, readScout, saveGoalie, toMark, type ScoutFile, type ScoutRow } from "../lib/scout";
+import { AREAS, BOUNCE, FEET, HANDS, HOW, UNSURE, cageMarked, place, tagShot, yardsOut } from "../lib/shots";
 import { Row, Table, useTagger } from "../tagging";
 import type { ScoutGoalie, ShotTags } from "../types";
 import { niceDate, plural } from "../ui";
@@ -59,7 +59,7 @@ function ScoutLoader({ first }: { first: boolean }) {
 export function Scout() {
   const data = useLiveQuery(async () => {
     const goalies = (await db.scoutGoalies.toArray()).filter((g) => !g.deleted).sort((a, b) => a.team.localeCompare(b.team) || b.last.games - a.last.games);
-    return Promise.all(goalies.map(async (g) => { const rows = await goalieRows(g); return { g, all: rows.length, done: rows.filter((r) => !needsMark(r.r.t)).length }; }));
+    return Promise.all(goalies.map(async (g) => { const rows = await goalieRows(g); return { g, all: rows.length, done: rows.filter((r) => !toMark(r.r.t)).length }; }));
   });
   if (!data) return null;
   const seasons = [...new Set(data.map((x) => x.g.season))];
@@ -77,7 +77,7 @@ export function Scout() {
   );
 }
 
-const nextToMark = (rows: ScoutRow[], r: ScoutRow) => { const i = rows.indexOf(r); return [...rows.slice(i + 1), ...rows.slice(0, Math.max(0, i))].find((x) => needsMark(x.r.t)); };
+const nextToMark = (rows: ScoutRow[], r: ScoutRow) => { const i = rows.indexOf(r); return [...rows.slice(i + 1), ...rows.slice(0, Math.max(0, i))].find((x) => toMark(x.r.t)); };
 type Tab = "mark" | "map";
 
 /** One goalie: mark his goals, then see where he gets beaten. */
@@ -95,8 +95,8 @@ export function GoaliePage({ id }: { id: string }) {
   if (data === undefined) return null;
   if (!data) return <p className="empty">This goalie isn't here. <a href="#/scout">Back to the goalie scout</a></p>;
   const { g, rows } = data;
-  const r = rows.find((x) => x.r.id === picked) ?? rows.find((x) => needsMark(x.r.t)) ?? rows[0];
-  const left = rows.filter((x) => needsMark(x.r.t)).length;
+  const r = rows.find((x) => x.r.id === picked) ?? rows.find((x) => toMark(x.r.t)) ?? rows[0];
+  const left = rows.filter((x) => toMark(x.r.t)).length;
   const header = (
     <header className="slim stick goaliehead"><a className="back" href="#/scout">Goalie scout</a><h1 title={`${g.name}, ${g.team}`}>{g.name}</h1><p className="count">{rows.length ? `${rows.length - left} of ${rows.length} marked` : ""}</p>
       <div className="choices tabs"><button aria-pressed={tab === "mark"} onClick={() => go("mark")}>Mark goals</button><button aria-pressed={tab === "map"} onClick={() => go("map")}>Where he gets beaten</button></div>
@@ -118,8 +118,13 @@ export function GoaliePage({ id }: { id: string }) {
     const on = row.r.t.extras.includes(v); stay(row);
     once(row.r.id + "bounce", async () => remember(await tagShot(row.gameId, row.r, (now) => ({ extras: [...now.extras.filter((x) => !BOUNCE.includes(x)), ...(now.extras.includes(v) ? [] : [v])] })), `${vsAt(row)}, ${row.r.clock}: ${on ? "cleared bounce" : v === "Bounce" ? "bounce shot" : "not a bounce"}`, row.r.id));
   };
+  /** Out of the cage is saved in extras, like bounce. */
+  const outCage = (row: ScoutRow) => {
+    const on = outOfCage(row.r.t); stay(row);
+    once(row.r.id + "out", async () => remember(await tagShot(row.gameId, row.r, (now) => ({ extras: now.extras.includes(OUT) ? now.extras.filter((x) => x !== OUT) : [...now.extras, OUT] })), `${vsAt(row)}, ${row.r.clock}: ${on ? "he was in the cage" : "he was out of the cage"}`, row.r.id));
+  };
   const toggle = (row: ScoutRow, key: "hand" | "feet" | "how", v: string, what: string) => saveTag(row, row.r.t[key] === v ? `cleared ${what}` : `${what} ${v}`, { [key]: row.r.t[key] === v ? "" : v });
-  const at = rows.indexOf(r), after = nextToMark(rows, r), nextOne = rows[at + 1] as ScoutRow | undefined, done = !needsMark(r.r.t);
+  const at = rows.indexOf(r), after = nextToMark(rows, r), nextOne = rows[at + 1] as ScoutRow | undefined, done = !toMark(r.r.t);
   /** Moving on ignores taps for a moment, so a late extra tap can't Skip the goal it just landed on. */
   const step = (to?: ScoutRow) => { if (!to || Date.now() - lastStep.current < 700) return; lastStep.current = Date.now(); once("step", async () => choose(to.r.id)); };
   const t = r.r.t, spot = t.x === null || t.y === null ? null : { x: t.x, y: t.y }, boxLeft = !t.cage;
@@ -131,8 +136,9 @@ export function GoaliePage({ id }: { id: string }) {
           <h2>{vsAt(r)}, {niceDate(r.date)}</h2>
           <p className="who">{quarterName(r.r.period)}, {r.r.clock || "no clock time"}{r.r.t.situation === "Man-up" ? ", their man-up (he was man-down)" : ""}</p>
           <p>Goal by <b>{r.ours ? "Denver's " : ""}{r.r.names.shooter || "Unknown"}</b>{r.r.names.assist ? `, assist ${r.r.names.assist}` : ", no assist"}. Goal {game.indexOf(r) + 1} of {game.length} on him this game.</p>
-          <div className="actions"><select aria-label="Go to a game" value={r.gameId} onChange={(e) => { const l = rows.filter((x) => x.gameId === e.target.value); const to = l.find((x) => needsMark(x.r.t)) ?? l[0]; if (to) choose(to.r.id); }}>{groups(rows, (x) => x.gameId).map((x) => x.rows[0]).sort((a, b) => (a.date < b.date ? -1 : 1)).map((x) => { const l = rows.filter((y) => y.gameId === x.gameId); return <option key={x.gameId} value={x.gameId}>{vsAt(x)}, {niceDate(x.date)} ({l.filter((y) => !needsMark(y.r.t)).length} of {l.length})</option>; })}</select><button disabled={at <= 0} onClick={() => step(rows[at - 1])}>Back one</button><button disabled={!nextOne} className={done ? "primary" : undefined} onClick={() => step(nextOne)}>Next one</button>{after && after !== nextOne && <button onClick={() => step(after)}>Next to mark</button>}</div>
-          <div className="pairs"><p className="label">Optional</p><Row label="Top hand">{HANDS.map((h) => <button key={h} aria-pressed={t.hand === h} onClick={() => toggle(r, "hand", h, "hand")}>{h}</button>)}</Row>
+          <div className="actions"><select aria-label="Go to a game" value={r.gameId} onChange={(e) => { const l = rows.filter((x) => x.gameId === e.target.value); const to = l.find((x) => toMark(x.r.t)) ?? l[0]; if (to) choose(to.r.id); }}>{groups(rows, (x) => x.gameId).map((x) => x.rows[0]).sort((a, b) => (a.date < b.date ? -1 : 1)).map((x) => { const l = rows.filter((y) => y.gameId === x.gameId); return <option key={x.gameId} value={x.gameId}>{vsAt(x)}, {niceDate(x.date)} ({l.filter((y) => !toMark(y.r.t)).length} of {l.length})</option>; })}</select><button disabled={at <= 0} onClick={() => step(rows[at - 1])}>Back one</button><button disabled={!nextOne} className={done ? "primary" : undefined} onClick={() => step(nextOne)}>Next one</button>{after && after !== nextOne && <button onClick={() => step(after)}>Next to mark</button>}</div>
+          <div className="pairs"><Row label="Goalie"><button aria-pressed={!outOfCage(t)} onClick={() => outOfCage(t) && outCage(r)}>In cage</button><button aria-pressed={outOfCage(t)} onClick={() => !outOfCage(t) && outCage(r)}>Out of cage</button></Row>
+          {outOfCage(t) && <p className="label">Left off his maps. Nothing else to mark.</p>}<p className="label">Optional</p><Row label="Top hand">{HANDS.map((h) => <button key={h} aria-pressed={t.hand === h} onClick={() => toggle(r, "hand", h, "hand")}>{h}</button>)}</Row>
           <Row label="Feet">{FEET.map((h) => <button key={h} aria-pressed={t.feet === h} onClick={() => toggle(r, "feet", h, "feet")}>{h}</button>)}</Row>
           <Row label="Bounce shot">{(["Bounce", "No bounce"] as const).map((v) => <button key={v} aria-pressed={t.extras.includes(v)} onClick={() => bounce(r, v)}>{v === "Bounce" ? "Yes" : "No"}</button>)}</Row>
           <Row label="How he got it">{HOW.map((h) => <button key={h} aria-pressed={t.how === h} onClick={() => toggle(r, "how", h, "how")}>{h === "Ground ball or rebound" ? "GB or rebound" : h === "Catch-and-shoot" ? "Catch & shoot" : h}</button>)}</Row></div>
@@ -159,7 +165,7 @@ const side = (box: string, hand: string) => {
 };
 
 function GoalieMaps({ g, rows }: { g: ScoutGoalie; rows: ScoutRow[] }) {
-  const [game, setGame] = useState(""), [view, setView] = useState<"heat" | "dots" | "3d">("heat");
+  const [game, setGame] = useState(""), [view, setView] = useState<"heat" | "dots" | "3d">("heat"), [withOut, setWithOut] = useState(false);
   const [notes, setNotes] = useState(g.notes);
   // Notes save a moment after you stop typing, and when you leave the box.
   const timer = useRef(0), typed = useRef(g.notes);
@@ -170,7 +176,8 @@ function GoalieMaps({ g, rows }: { g: ScoutGoalie; rows: ScoutRow[] }) {
     return () => { document.removeEventListener("visibilitychange", away); keep(); };
   }, []);
   const games = groups(rows, (x) => x.gameId).map((x) => x.rows[0]).sort((a, b) => (a.date < b.date ? -1 : 1));
-  const list = rows.filter((x) => !game || x.gameId === game);
+  const inGame = rows.filter((x) => !game || x.gameId === game), outs = inGame.filter((x) => outOfCage(x.r.t)).length;
+  const list = withOut ? inGame : inGame.filter((x) => !outOfCage(x.r.t));
   const spots = list.filter(hasSpot), boxed = list.filter((x) => cageMarked(x.r)), drawn = boxed.filter(hasSpot), unsure = list.filter((x) => x.r.t.cage === UNSURE).length;
   const busiest = Math.max(1, ...groups(boxed, (x) => x.r.t.cage).map((x) => x.rows.length)), inBox = (c: string) => boxed.filter((x) => x.r.t.cage === c).length;
   const share = (of: ScoutRow[], name: string, top: (x: ScoutRow) => boolean) => [name, percent(tally(of, top))];
@@ -191,6 +198,7 @@ function GoalieMaps({ g, rows }: { g: ScoutGoalie; rows: ScoutRow[] }) {
       {!rows.length ? <p className="empty">No goals on film for him.</p> : <>
         <p className="hint">Goals only, no saves. A busy spot may just be where teams shoot most, not a spot he's bad at.</p>
         {Math.max(boxed.length, spots.length) < FEW && <p className="warnbox">Only {plural(Math.max(boxed.length, spots.length), "goal")} marked{game ? " in this game" : ""}. Treat this as a hint, not a pattern.</p>}
+        {outs > 0 && <p className="hint">{withOut ? `Showing every goal, including ${plural(outs, "goal")} when he was out of the cage.` : `${plural(outs, "goal")} when he was out of the cage ${outs === 1 ? "is" : "are"} left out.`} <button className="link" onClick={() => setWithOut(!withOut)}>{withOut ? "Leave them out" : "Show them too"}</button></p>}
         <div className="filters left">
           <select aria-label="Game" value={game} onChange={(e) => setGame(e.target.value)}><option value="">Every game</option>{games.map((x) => <option key={x.gameId} value={x.gameId}>{vsAt(x)}, {niceDate(x.date)} ({plural(rows.filter((y) => y.gameId === x.gameId).length, "goal")})</option>)}</select>
           <div className="choices tabs"><button aria-pressed={view === "heat"} onClick={() => setView("heat")}>Heat map</button><button aria-pressed={view === "dots"} onClick={() => setView("dots")}>Every goal</button><button aria-pressed={view === "3d"} onClick={() => setView("3d")}>3D</button></div>
@@ -225,7 +233,7 @@ function GoalieMaps({ g, rows }: { g: ScoutGoalie; rows: ScoutRow[] }) {
         <Table title="Feet" note={marked("feet")} head={["Feet", "Share of goals"]} rows={table("feet", FEET)} />
         <Table title="How the shooter got it" note={marked("how")} head={["How", "Share of goals"]} rows={table("how", HOW)} />
         <Table title="Bounce shot" note={bounceNote} head={["Bounce shot", "Share of goals"]} rows={!bounced.length ? [] : [share(bounced, "Bounce", (x) => x.r.t.extras.includes("Bounce")), share(bounced, "Not a bounce", (x) => x.r.t.extras.includes("No bounce"))]} />
-        <Table title="By game" head={["Game", "Goals", "Marked"]} rows={games.map((x) => { const l = rows.filter((y) => y.gameId === x.gameId); return [`${vsAt(x)}, ${niceDate(x.date)}`, String(l.length), `${l.filter((y) => !needsMark(y.r.t)).length} of ${l.length}`]; })} />
+        <Table title="By game" note="Marked counts goals out of the cage as done." head={["Game", "Goals", "Out of the cage", "Marked"]} rows={games.map((x) => { const l = rows.filter((y) => y.gameId === x.gameId); return [`${vsAt(x)}, ${niceDate(x.date)}`, String(l.length), String(l.filter((y) => outOfCage(y.r.t)).length), `${l.filter((y) => !toMark(y.r.t)).length} of ${l.length}`]; })} />
       </>}
     </>
   );
