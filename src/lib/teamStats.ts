@@ -59,7 +59,6 @@ export const length = (v: PossessionView) => {
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
 const per = (top: number, of: number, what: string) => (of ? `${(top / of).toFixed(2)} (${top} ${what} in ${of})` : "None yet");
 
-export const STEP = ["Step down", "No step down"];
 export const blocked = (r: ShotRow) => r.t.result === "Blocked";
 
 export interface TeamStat { id: string; name: string; what: string; how: string; why: string; value: (t: Team) => string }
@@ -87,7 +86,8 @@ export const TEAM: TeamStat[] = [
   { id: "clearing", name: "Clearing %", what: "How often the team got the ball over midfield on a clear.", how: "Good clears ÷ clear attempts.", why: "A failed clear is a free possession for the other team.", value: (t) => percent({ top: t.own.clearsGood, of: t.own.clears }) },
   { id: "riding", name: "Riding %", what: "How often the team stopped the other team's clear.", how: "The other team's failed clears ÷ their clear attempts.", why: "Every failed clear is an extra possession.", value: (t) => percent({ top: t.other.clears - t.other.clearsGood, of: t.other.clears }) },
   { id: "blocked", name: "Shots That Got Blocked", what: "How many of the team's shots got blocked by a defender.", how: "Blocked shots ÷ shots, from the sheet plus fixes from film. In the other team's column, these are their shots that our defense blocked.", why: "A lot of blocks can mean shooting through a set defense without time and room.", value: (t) => percent(tally(t.shots, blocked)) },
-  { id: "stepDown", name: "Blocked Shots That Were Step Downs", what: "Out of our blocked shots, how many were step downs.", how: "Blocked shots marked Step down ÷ blocked shots marked Yes or No. Only our shots are tagged.", why: "Shows if our shots that get blocked come from one kind of shot.", value: (t) => { if (t.side === "them") return "We don't tag their shots"; const b = t.shots.filter(blocked), c = tally(b, (r) => r.t.extras.includes("Step down"), (r) => r.t.extras.some((x) => STEP.includes(x))); return c.of ? percent(c) : `Not tagged yet (0 of ${b.length} blocked shots marked)`; } },
+  { id: "stepDown", name: "Blocked Shots With Feet Set", what: "Out of our shots that got blocked, how many were step downs (feet set).", how: "Blocked shots marked Feet set ÷ blocked shots with feet marked. It uses the feet answer you already tag on every shot.", why: "Shows if our shots get blocked more when we set our feet or when we shoot on the run.", value: (t) => { if (t.side === "them") return "We don't tag their shots"; const b = t.shots.filter(blocked), c = tally(b, (r) => r.t.feet === "Feet set", (r) => !!r.t.feet); return c.of ? percent(c) : `Not tagged yet (0 of ${b.length} blocked shots have feet marked)`; } },
+  { id: "blockedFeet", name: "Blocked When Feet Set vs On the Run", what: "How often a shot got blocked, by whether the shooter's feet were set.", how: "Blocked shots ÷ shots, for feet set and for on the run, out of shots with feet marked.", why: "A step down gives the defense time to get a stick in the lane. This shows if that's costing us.", value: (t) => { if (t.side === "them") return "We don't tag their shots"; const f = (k: string) => percent(tally(t.shots, blocked, (r) => r.t.feet === k)); return `Feet set ${f("Feet set")}. On the run ${f("On the run")}`; } },
 ];
 
 /** Goals and shooting by quarter, overtime together. */
