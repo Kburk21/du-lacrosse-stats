@@ -37,9 +37,10 @@ export function SeasonStats() {
   const fo = picked.flatMap((g) => g.faceoffs), foReal = fo.filter((r) => r.real), foDone = foReal.filter((r) => r.done);
   const ours = picked.flatMap((g) => g.ours);
   const name = (id: string, fallback = "") => data.players.get(id) ?? (fallback || "Unknown");
+  const goalsPer = (t: ReturnType<typeof team>) => POSSESSION.find((s) => s.id === "goalsPer")!.value(t).replace(/ \(.*/, "");
   const gameRow = (g: GameData) => {
     const u = team([g], "us"), t = team([g], "them");
-    return [`${label(g.game)}, ${niceDate(g.game.date)}`, `${u.own.goals}–${t.own.goals}`, String(u.all.length), percent({ top: u.counted.filter((v) => !hadShot(v)).length, of: u.counted.length }), POSSESSION[3].value(u).replace(/ \(.*/, ""), POSSESSION[3].value(t).replace(/ \(.*/, ""), percent({ top: u.own.goals, of: u.own.shots }), percent({ top: u.own.faceoffs, of: u.own.faceoffs + t.own.faceoffs })];
+    return [`${label(g.game)}, ${niceDate(g.game.date)}`, `${u.own.goals}–${t.own.goals}`, String(u.all.length), percent({ top: u.counted.filter((v) => !hadShot(v)).length, of: u.counted.length }), goalsPer(u), goalsPer(t), percent({ top: u.own.goals, of: u.own.shots }), percent({ top: u.own.faceoffs, of: u.own.faceoffs + t.own.faceoffs })];
   };
   return (
     <div className="seasonstats">
