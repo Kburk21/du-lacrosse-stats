@@ -7,7 +7,7 @@
     "dev": "vite --host",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host --port 4173 --strictPort",
-    "test": "vitest run --testTimeout=30000"
+    "test": "vitest run --testTimeout=30000 --exclude 'tests/{otherteams,teamscoutbuild}*' && vitest run --testTimeout=30000 tests/otherteams tests/teamscoutbuild"
   },
   "dependencies": {
     "dexie": "^4.4.7",
