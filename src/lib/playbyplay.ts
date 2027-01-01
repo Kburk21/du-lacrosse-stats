@@ -52,7 +52,7 @@ function readRows(all: Row[], US: RegExp = DENVER): Omit<PlayByPlay, "title" | "
   const re = (s: string) => new RegExp(s.replace("TEAM", T), "i");
   const R = {
     goalie: re("^(.+) at goalie for TEAM\\.?$"),
-    faceoff: re("^Faceoff (.+?) vs\\.? (.+?) won by TEAM\\b(.*)$"),
+    faceoff: re("^Faceoff (.+?) vs\\.? (.+?) won by TEAM(?!\\w)(.*)$"),
     faceoffGround: /Ground ball pickup by /i,
     goal: re("^GOAL by TEAM (.+?)((?: ?\\([^)]*\\))*)(?:, Assist by (.+?))?(?:, goal number.*)?\\.?$"),
     saved: re("^Shot by TEAM (.+?),?(?: TEAM)? SAVE (?:by )?(.+?)\\.?$"),
@@ -99,7 +99,7 @@ function readRows(all: Row[], US: RegExp = DENVER): Omit<PlayByPlay, "title" | "
     else if ((m = r.text.match(R.penalty))) set("penalty", side(m[1]), /^team$/i.test(m[2]) ? "" : m[2], "", sentence(m[3].replace("/", ", ")));
     else if ((m = r.text.match(R.timeout))) set("timeout", side(m[1]));
     else if ((m = r.text.match(R.goalie))) set("goalie", side(m[2]), m[1]);
-    else if (/media timeout|under review|clock warning|challenge/i.test(r.text)) set("break", "");
+    else if (/^(media|medic|officials?) timeout|media timeout|under review|clock warning|challenge|^replay\.?$|after review|^call is (upheld|overturned)/i.test(r.text)) set("break", "");
     return p;
   });
   for (const p of plays) if (p.type === "unknown") problems.push(`I couldn't read this line: "${p.raw}"`);

@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
-import { percent, tally } from "../lib/counts";
-import { QUALITIES, WINDOWS, WINDOW_MINUTES, addUp, critical, net, quality, record, signed, standsOut, timeoutScore, usualFor, type Critical, type Score, type TimeoutPlay } from "../lib/critical";
+import others from "../data/critical-2026.json";
+import { percent, tally, type Count } from "../lib/counts";
+import { CLOSE, QUALITIES, WINDOWS, WINDOW_MINUTES, addUp, critical, momentsWon, net, quality, record, signed, standsOut, timeoutScore, usualFor, type Critical, type Score, type TimeoutPlay } from "../lib/critical";
 import { db } from "../lib/db";
 import { loadPossessions } from "../lib/gamePlays";
 import { VIEW } from "../lib/view";
@@ -11,66 +12,105 @@ import { vs } from "./Games";
 
 const per = (n: number) => signed(Math.round(n * 10) / 10);
 const points = (s: Score) => `${s.us}–${s.them}`;
+const US = "Denver", COMPARE = "compare";
+interface Row { id: string; season: number; date: string; c: Critical; label: string; them: string }
+
+/** Other teams' 2026 games. Only goals, times and who had the ball, so it can sit in the public app. */
+const TEAMS: { team: string; rows: Row[] }[] = (others.teams as { team: string; games: { date: string; opponent: string; c: unknown }[] }[])
+  .map(({ team, games }) => ({ team, rows: games.map((g) => ({ id: `${team} ${g.date}`, season: others.season, date: g.date, c: g.c as Critical, label: `vs. ${g.opponent}`, them: g.opponent })) }));
+
+const sumTrips = (cs: Critical[], s: "us" | "them"): Count => ({ top: cs.reduce((n, c) => n + c.trips[s].top, 0), of: cs.reduce((n, c) => n + c.trips[s].of, 0) });
+const scored = (t: TimeoutPlay) => t.winner === t.ball;
+const regulation = (cs: Critical[]) => addUp(cs.flatMap((c) => [...c.windows, c.rest]));
 
 /** The coach's Critical Moment Theorem: four moments, and whether winning them goes with winning games. */
 export function CriticalMoments() {
-  const [season, setSeason] = useState(0), [gameId, setGame] = useState("");
+  const [team, setTeam] = useState(US), [season, setSeason] = useState(0), [gameId, setGame] = useState("");
   const data = useLiveQuery(async () => {
     const names = new Map((await db.teams.toArray()).map((t) => [t.id, t.name]));
     const games = (await db.games.orderBy("date").toArray()).filter((g) => !g.deleted);
     const list = await Promise.all(games.map(async (game) => ({ game, views: await loadPossessions(game.id) })));
-    return list.filter((g) => g.views.length).map(({ game, views }) => ({ game, c: critical(views), label: `${vs(game.site)} ${names.get(game.opponentId) ?? "Unknown team"}`, them: names.get(game.opponentId) ?? "Them" }));
+    return list.filter((g) => g.views.length).map(({ game, views }): Row => ({ id: game.id, season: game.season, date: game.date, c: critical(views), label: `${vs(game.site)} ${names.get(game.opponentId) ?? "Unknown team"}`, them: names.get(game.opponentId) ?? "Opponent" }));
   });
   if (!data) return <p className="empty">Adding up every game…</p>;
-  const head = (sub: string) => <header className="top"><div><h1>Critical Moment Theorem</h1><p>{sub}</p></div></header>;
-  if (!data.length) return <>{head("")}<p className="empty">{VIEW ? "No games shared yet." : <>No games with a play-by-play yet. Add the season file at the bottom of the <a href="#/games">Games</a> page.</>}</p></>;
-  const seasons = [...new Set(data.map((g) => g.game.season))].sort((a, b) => b - a), year = seasons.includes(season) ? season : seasons[0];
-  const inYear = data.filter((g) => g.game.season === year), picked = inYear.filter((g) => !gameId || g.game.id === gameId);
-  const one = gameId ? picked[0] : undefined, them = one?.them ?? "Opponents";
+  const choose = <select aria-label="Team" value={team} onChange={(e) => { setTeam(e.target.value); setGame(""); }}>
+    <option value={US}>{US}</option>{TEAMS.map((t) => <option key={t.team} value={t.team}>{t.team}</option>)}<option value={COMPARE}>Compare all teams</option></select>;
+  const head = (sub: string, more?: React.ReactNode) => <><header className="top"><div><h1>Critical Moment Theorem</h1><p>{sub}</p></div></header><div className="filters left">{choose}{more}</div></>;
+  if (team === COMPARE) return <div className="seasonstats">{head(`${others.season} season: ${US} and the four semifinal teams`)}<Compare ours={data.filter((g) => g.season === others.season)} /></div>;
 
-  const cs = picked.map((g) => g.c), windows = WINDOWS.map((_, i) => addUp(cs.map((c) => c.windows[i])));
-  const inside = addUp(windows), rest = addUp(cs.map((c) => c.rest)), all = addUp([inside, rest]), minutes = 60 * cs.length;
+  const du = team === US, rows = du ? data : TEAMS.find((t) => t.team === team)!.rows;
+  if (!rows.length) return <div className="seasonstats">{head("")}<p className="empty">{VIEW ? "No Denver games shared yet." : <>No Denver games with a play-by-play yet. Add the season file at the bottom of the <a href="#/games">Games</a> page.</>}</p></div>;
+  const seasons = [...new Set(rows.map((g) => g.season))].sort((a, b) => b - a), year = seasons.includes(season) ? season : seasons[0];
+  const inYear = rows.filter((g) => g.season === year), picked = inYear.filter((g) => !gameId || g.id === gameId);
+  const one = gameId ? picked[0] : undefined, them = one?.them ?? "Opponents";
+  // Denver reads "we" and "our". Any other team is called by its name.
+  const S = du ? { us: "Us", our: "Our", ours: "our", we: "We", obj: "us" } : { us: team, our: `${team}'s`, ours: `${team}'s`, we: team, obj: team };
+
+  const cs = picked.map((g) => g.c), windows = WINDOWS.map((_, i) => addUp(cs.map((c) => c.windows[i]))), close = WINDOWS.map((_, i) => addUp(cs.map((c) => c.close[i])));
+  const inside = addUp(windows), rest = addUp(cs.map((c) => c.rest)), all = regulation(cs), minutes = 60 * cs.length;
   const outs = cs.flatMap((c) => c.timeouts), none = cs.reduce((n, c) => n + c.none, 0);
   const row = (s: Score) => [String(s.us), String(s.them), signed(net(s))];
-  const verdict = (s: Score, m: number) => ({ better: "Stands out: better", worse: "Stands out: worse", "": "Normal range" })[standsOut(s, m, all, minutes)];
+  const verdict = (s: Score, m: number) => ({ better: "Stands out: better", worse: "Stands out: worse", "": "About usual" })[standsOut(s, m, all, minutes)];
   const usual = (m: number) => per(usualFor(m, all, minutes));
   const overtime = net(addUp(cs.map((c) => c.final))) !== net(all);
 
-  const won = (t: TimeoutPlay) => t.winner === "us", scored = (t: TimeoutPlay) => t.winner === t.ball;
+  const won = (t: TimeoutPlay) => t.winner === "us";
   const outRow = (name: string, list: TimeoutPlay[]) => [name, String(list.length), points(timeoutScore(list)), percent(tally(list, won))];
   const ours = outs.filter((t) => t.ball === "us"), theirs = outs.filter((t) => t.ball === "them");
-
-  const trips = (s: "us" | "them") => ({ top: cs.reduce((n, c) => n + c.trips[s].top, 0), of: cs.reduce((n, c) => n + c.trips[s].of, 0) });
   const split = (name: string, of: (c: Critical) => Score) => [name, ...[1, 0, -1].map((s) => record(cs.filter((c) => Math.sign(net(of(c))) === s)))];
-  const wonParts = (c: Critical) => QUALITIES.filter((q) => net(quality(c, q.id)) > 0).length;
   return (
     <div className="seasonstats">
-      {head(one ? `${one.label}, ${niceDate(one.game.date)}. ${points(one.c.final)}` : `${plural(picked.length, "game")}, our record ${record(cs)}`)}
-      <div className="filters left">
+      {head(one ? `${du ? "" : `${team} `}${one.label}, ${niceDate(one.date)}. ${points(one.c.final)}${net(one.c.final) !== net(all) ? " (overtime)" : ""}` : `${plural(picked.length, "game")}, ${S.ours} record ${record(cs)}`, <>
         {seasons.length > 1 && <select aria-label="Season" value={year} onChange={(e) => { setSeason(Number(e.target.value)); setGame(""); }}>{seasons.map((s) => <option key={s} value={s}>{s} season</option>)}</select>}
-        <select aria-label="Which games" value={gameId} onChange={(e) => setGame(e.target.value)}><option value="">Every game</option>{inYear.map((g) => <option key={g.game.id} value={g.game.id}>{g.label}, {niceDate(g.game.date)}</option>)}</select>
-      </div>
-      <p className="hint">The idea: the games that matter are won in four moments. Plus/minus is our goals minus theirs. It all comes from the official play-by-play, so nothing needs tagging. Overtime is left out.</p>
-      <Table title="The four moments" note="A timeout has no plus or minus. Whoever wins the possession gets a point." head={["Moment", "When", "Us", them, "Plus/minus"]}
-        rows={QUALITIES.map((q) => { const s = addUp(cs.map((c) => quality(c, q.id))); return [q.name, q.when, String(s.us), String(s.them), q.id === "timeout" ? "Points only" : signed(net(s))]; })} />
-      <Table title="Each stretch of the game" note={one ? "One game is only a few goals. Pick Every game to see which stretch stands out." : `Expected is our plus/minus over full games, shrunk to the same number of minutes. A stretch stands out when it's further from expected than luck normally explains. With only ${plural(cs.length, "game")}, treat it as something to check on film, not proof.`}
-        head={["Minutes", "On the clock", "Our goals", "Their goals", "Plus/minus", ...(one ? [] : ["Expected from our season", "Compared with expected"])]}
-        rows={[...WINDOWS.map((w, i) => [w.id, w.say, ...row(windows[i]), ...(one ? [] : [usual(w.minutes * cs.length), verdict(windows[i], w.minutes * cs.length)])]),
-          ["All six", `${WINDOW_MINUTES} of 60 minutes`, ...row(inside), ...(one ? [] : [usual(WINDOW_MINUTES * cs.length), verdict(inside, WINDOW_MINUTES * cs.length)])],
-          ["Rest of the game", `${60 - WINDOW_MINUTES} of 60 minutes`, ...row(rest), ...(one ? [] : [usual((60 - WINDOW_MINUTES) * cs.length), verdict(rest, (60 - WINDOW_MINUTES) * cs.length)])]]} />
-      <Table title="First possession after a timeout" note={`If we have the ball, we get the point by scoring. If they have it, we get the point with a stop. The other team gets the point if not. Media timeouts don't count. Two timeouts in one possession count once.${outs.some((t) => t.check) ? ` ${plural(outs.filter((t) => t.check).length, "possession")} should be checked on film, because the sheet isn't clear about who had the ball.` : ""}${none ? ` The sheet shows no possession after ${plural(none, "timeout")}, so nobody gets a point there.` : ""}`}
-        head={["", "Possessions", "Points, us–them", "We won"]} rows={!outs.length ? [] : [outRow("All", outs), outRow("We had the ball", ours), outRow("They had the ball", theirs), outRow("We called the timeout", outs.filter((t) => t.caller === "us")), outRow("They called the timeout", outs.filter((t) => t.caller === "them"))]} />
-      {!one && <Table title="Scoring after a timeout" note="Most possessions don't end in a goal, so compare with how often each team scores on all its possessions. Pick one game above to see each timeout." head={["", "After a timeout", "All possessions"]}
-        rows={[["We scored", percent(tally(ours, scored)), percent(trips("us"))], ["They scored", percent(tally(theirs, scored)), percent(trips("them"))]]} />}
+        <select aria-label="Which games" value={gameId} onChange={(e) => setGame(e.target.value)}><option value="">Every game</option>{inYear.map((g) => <option key={g.id} value={g.id}>{g.label}, {niceDate(g.date)}</option>)}</select>
+      </>)}
+      <p className="hint">The idea: the games that matter are won in four moments. Plus/minus is {S.ours} goals minus {du ? "our" : "their"} opponents'. It all comes from the official play-by-play, so nothing needs tagging. Overtime is left out.</p>
+      <Table title="The four moments" note="A timeout has no plus or minus. Whoever wins the possession gets a point." head={["Moment", "When", S.us, them, "Plus/minus"]}
+        rows={QUALITIES.map((q) => { const s = addUp(cs.map((c) => quality(c, q.id))); return [q.name, q.id === "timeout" ? "Both teams' timeouts, not media" : q.when, String(s.us), String(s.them), q.id === "timeout" ? "Points only" : signed(net(s))]; })} />
+      <Table title="Each stretch of the game" note={one ? "One game is only a few goals. Pick Every game to see which stretch stands out." : `Usual is what ${S.ours} full-game plus/minus would give in that many minutes. A stretch stands out when it's further from usual than luck normally explains. With only ${plural(cs.length, "game")}, treat it as something to check on film, not proof. "While close" counts only goals scored when neither team led by more than ${CLOSE} just before the goal. The comparison with usual counts every goal.`}
+        head={["Minutes", "On the clock", `${S.our} goals`, one ? `${them} goals` : "Opponents' goals", "Plus/minus", ...(one ? [] : ["Usual", "Compared with usual", "Plus/minus while close"])]}
+        rows={[...WINDOWS.map((w, i) => [w.id, w.say, ...row(windows[i]), ...(one ? [] : [usual(w.minutes * cs.length), verdict(windows[i], w.minutes * cs.length), signed(net(close[i]))])]),
+          ["All six", `${WINDOW_MINUTES} of 60 minutes`, ...row(inside), ...(one ? [] : [usual(WINDOW_MINUTES * cs.length), verdict(inside, WINDOW_MINUTES * cs.length), signed(net(addUp(close)))])],
+          ["Rest of the game", `${60 - WINDOW_MINUTES} of 60 minutes`, ...row(rest), ...(one ? [] : [usual((60 - WINDOW_MINUTES) * cs.length), verdict(rest, (60 - WINDOW_MINUTES) * cs.length), ""])]]} />
+      <Table title="First possession after a timeout" note={`With the ball, a team gets the point by scoring. Without it, a team gets the point with a stop. Most possessions don't end in a goal, so the defense usually wins these. Media timeouts don't count. Two timeouts in one possession count once.${outs.some((t) => t.check) ? ` ${plural(outs.filter((t) => t.check).length, "possession")} should be checked on film, because the sheet isn't clear about who had the ball.` : ""}${none ? ` The sheet shows no possession after ${plural(none, "timeout")}, so nobody gets a point there.` : ""}`}
+        head={["", "Possessions", `Points, ${S.obj}–them`, `Possessions ${du ? "we" : team} won`]} rows={!outs.length ? [] : [outRow("All", outs), outRow(`${S.we} had the ball`, ours), outRow("Opponent had the ball", theirs), outRow(`${S.we} called the timeout`, outs.filter((t) => t.caller === "us")), outRow("Opponent called the timeout", outs.filter((t) => t.caller === "them"))]} />
+      {!one && <Table title="Scoring after a timeout" note="Most possessions don't end in a goal, so compare with how often each team scores on all its possessions. Many timeouts come after a team has already cleared the ball and settled in, so a little higher is normal. Pick one game above to see each timeout." head={["", "After a timeout", "All possessions"]}
+        rows={[[`${S.we} scored`, percent(tally(ours, scored)), percent(sumTrips(cs, "us"))], ["Opponents scored", percent(tally(theirs, scored)), percent(sumTrips(cs, "them"))]]} />}
       {one ? <Table title="Every timeout" note="Check film means the sheet isn't clear about who had the ball." head={["Time", "Called by", "Who had the ball", "How it ended", "Point"]}
-          rows={outs.map((t) => [`Q${t.period} ${t.clock}`, t.caller === "us" ? "Denver" : them, t.ball === "us" ? "Denver" : them, t.end === "Unknown" ? "Sheet doesn't say" : t.end, `${won(t) ? "Denver" : them}${t.check ? " (check film)" : ""}`])} />
+          rows={outs.map((t) => [`Q${t.period} ${t.clock}`, t.caller === "us" ? team : them, t.ball === "us" ? team : them, t.end === "Unknown" ? "Sheet doesn't say" : t.end, `${won(t) ? team : them}${t.check ? " (check film)" : ""}`])} />
         : <>
-          <Table title="Does it win games?" note={`Our record when we won, tied or lost each moment in that game. Goals in these minutes also count in the final score, so winning them should help some. If a moment matters, our record should be much better when we win it than when we lose it. The Rest of the game row covers 38 minutes, so it naturally goes with winning more. With this few games, it's a hint, not proof.${overtime ? " Records include games decided in overtime." : ""}`}
-            head={["Moment", "Our record when we won it", "When it was even", "When they won it"]} rows={[...QUALITIES.map((q) => split(q.name, (c) => quality(c, q.id))), split("All six stretches together", (c) => addUp(c.windows)), split("Rest of the game", (c) => c.rest)]} />
-          <Table title="How many of the four we won" head={["Moments won", "Games", "Our record"]} rows={[4, 3, 2, 1, 0].map((n) => { const l = cs.filter((c) => wonParts(c) === n); return [String(n), String(l.length), record(l)]; })} />
-          <Table title="Game by game" note="Plus/minus in each stretch, then timeout points." head={["Game", "Score", ...WINDOWS.map((w) => w.id), "All six", "Timeouts, us–them", "Moments won"]}
-            rows={picked.map((g) => [`${g.label}, ${niceDate(g.game.date)}`, `${net(g.c.final) > 0 ? "W" : "L"} ${points(g.c.final)}`, ...g.c.windows.map((s) => signed(net(s))), signed(net(addUp(g.c.windows))), points(timeoutScore(g.c.timeouts)), `${wonParts(g.c)} of 4`])} />
+          <Table title="Does it win games?" note={`${S.our} record when ${du ? "we" : "they"} won, tied or lost each moment in that game. A better record when a moment is won doesn't prove it matters, because those goals count in the final score too. The Rest of the game row covers 38 minutes, so it naturally goes with winning more. With this few games, it's a hint, not proof.${overtime ? " Records include games decided in overtime." : ""}`}
+            head={["Moment", `${S.our} record when ${du ? "we" : "they"} won it`, "When it was even", "When the opponent won it"]} rows={[...QUALITIES.map((q) => split(q.name, (c) => quality(c, q.id))), split("All six stretches together", (c) => addUp(c.windows)), split("Rest of the game", (c) => c.rest)]} />
+          <Table title={`How many of the four ${du ? "we" : team} won`} head={["Moments won", "Games", `${S.our} record`]} rows={[4, 3, 2, 1, 0].map((n) => { const l = cs.filter((c) => momentsWon(c) === n); return [String(n), String(l.length), record(l)]; })} />
+          <Table title="Game by game" note="Plus/minus by game minute, then timeout points." head={["Game", "Score", ...WINDOWS.map((w) => `Min ${w.id}`), "All six", `Timeouts, ${S.obj}–them`, "Moments won"]}
+            rows={picked.map((g) => [`${g.label}, ${niceDate(g.date)}`, `${net(g.c.final) > 0 ? "W" : "L"} ${points(g.c.final)}`, ...g.c.windows.map((s) => signed(net(s))), signed(net(addUp(g.c.windows))), points(timeoutScore(g.c.timeouts)), `${momentsWon(g.c)} of 4`])} />
         </>}
     </div>
   );
+}
+
+/** Every team in one place. */
+function Compare({ ours }: { ours: Row[] }) {
+  const teams = TEAMS.map((t) => ({ name: t.team, cs: t.rows.map((r) => r.c) })), four = { name: "The four together", cs: teams.flatMap((t) => t.cs) };
+  const list = [...(ours.length ? [{ name: US, cs: ours.map((r) => r.c) }] : []), ...teams, four];
+  const near = (cs: Critical[]) => cs.filter((c) => Math.abs(net(c.final)) <= CLOSE);
+  const two = (cs: Critical[], yes: boolean) => record(cs.filter((c) => momentsWon(c) >= 2 === yes));
+  const stretch = (cs: Critical[], i: number) => {
+    const s = addUp(cs.map((c) => c.windows[i])), out = standsOut(s, WINDOWS[i].minutes * cs.length, regulation(cs), 60 * cs.length);
+    return `${signed(net(s))}${out ? ` (${out})` : ""}`;
+  };
+  return <>
+    <p className="hint">The four semifinal teams in 2026 were Princeton (champion), Notre Dame, Syracuse and Duke. When two of them played each other, the game counts once for each team.{ours.length ? "" : " Denver shows up here once its games are loaded."}</p>
+    <p className="hint">Treat this page as a hint, not proof. Good teams win more of everything, and goals in these moments count in the final score too. Denver's numbers include any possession fixes made in the app. The other teams' come straight from the official sheets.</p>
+    <Table title="Winning two or more of the four moments" note="An even moment doesn't count as won. Goals in these moments also count in the final score, so a good record here doesn't prove the moments matter. Some of these records are only a few games." head={["Team", "Record", "Won 2 or more of the 4", "Won 0 or 1 of the 4", `Won 2 or more, games decided by ${CLOSE} or fewer`, `Won 0 or 1, games decided by ${CLOSE} or fewer`]}
+      rows={list.map((t) => [t.name, record(t.cs), two(t.cs, true), two(t.cs, false), two(near(t.cs), true), two(near(t.cs), false)])} />
+    <Table title="Record when a team won each moment" note="Games where the moment was even aren't in this table or the next one, so the two don't add up to the full record. Rest of the game is there to compare with. It covers 38 minutes, so it naturally goes with winning more." head={["Team", ...QUALITIES.map((q) => q.name), "Rest of the game"]} rows={list.map((t) => [t.name, ...QUALITIES.map((q) => record(t.cs.filter((c) => net(quality(c, q.id)) > 0))), record(t.cs.filter((c) => net(c.rest) > 0))])} />
+    <Table title="Record when a team lost each moment" head={["Team", ...QUALITIES.map((q) => q.name), "Rest of the game"]} rows={list.map((t) => [t.name, ...QUALITIES.map((q) => record(t.cs.filter((c) => net(quality(c, q.id)) < 0))), record(t.cs.filter((c) => net(c.rest) < 0))])} />
+    <Table title="Plus/minus in each stretch" note="Better or worse means further from that team's usual than luck normally explains. With this many boxes, one or two can show up by luck, so check film before believing one." head={["Team", ...WINDOWS.map((w) => `Min ${w.id}`), "All six"]}
+      rows={list.map((t) => [t.name, ...WINDOWS.map((_, i) => stretch(t.cs, i)), signed(net(addUp(t.cs.flatMap((c) => c.windows))))])} />
+    <Table title="Plus/minus per 60 minutes" note="Both are stretched to a full 60 minutes so they can be compared. +4 means outscoring opponents by 4 over a full game. This shows whether a team plays better in these minutes. It doesn't show whether these minutes decide games. For one team, a gap of a few goals can be luck." head={["Team", `The six stretches (${WINDOW_MINUTES} minutes)`, `Rest of the game (${60 - WINDOW_MINUTES} minutes)`]}
+      rows={list.map((t) => [t.name, per((net(addUp(t.cs.flatMap((c) => c.windows))) / (WINDOW_MINUTES * t.cs.length)) * 60), per((net(addUp(t.cs.map((c) => c.rest))) / ((60 - WINDOW_MINUTES) * t.cs.length)) * 60)])} />
+    <Table title="Scoring on the first possession after a timeout" note="Many timeouts come after a team has already cleared the ball and settled in, so scoring a little more often than on all possessions is normal." head={["Team", "With the ball after a timeout", "On all its possessions", "Opponents after a timeout", "Opponents on all possessions"]}
+      rows={list.map((t) => { const o = t.cs.flatMap((c) => c.timeouts); return [t.name, percent(tally(o.filter((x) => x.ball === "us"), scored)), percent(sumTrips(t.cs, "us")), percent(tally(o.filter((x) => x.ball === "them"), scored)), percent(sumTrips(t.cs, "them"))]; })} />
+  </>;
 }
