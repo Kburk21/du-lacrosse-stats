@@ -12,6 +12,7 @@ import { Glossary } from "./screens/Glossary";
 import { GoaliePage, Scout } from "./screens/Scout";
 import { SeasonMap } from "./screens/SeasonMap";
 import { CriticalMoments } from "./screens/Critical";
+import { Division } from "./screens/Division";
 import { SeasonStats } from "./screens/SeasonStats";
 import { ShotStats } from "./screens/ShotStats";
 import { AskHost, ToastHost, ago, niceDate, useRoute } from "./ui";
@@ -109,12 +110,12 @@ export function View() {
     <>
       <nav>
         <strong>DU Lacrosse Stats</strong>
-        {tab("season", "Season stats")}{tab("critical", "Critical Moment Theorem")}{tab("map", "Shot map")}{tab("games", "Games")}{tab("scout", "Goalie scout")}{tab("glossary", "Glossary")}
+        {tab("season", "Season stats")}{tab("division", "Division I")}{tab("critical", "Critical Moment Theorem")}{tab("map", "Shot map")}{tab("games", "Games")}{tab("scout", "Goalie scout")}{tab("glossary", "Glossary")}
         <span className="navnote">{at ? `Stats from ${ago(at)}` : ""}</span><button className="chip ok" disabled={updating} onClick={() => void update()}>{updating ? "Checking…" : "Check for newer stats"}</button>
       </nav>
       {error && <div className="banner">{error} You're seeing the last stats you opened.</div>}
       <main>
-        {screen === "game" && id ? <GameStats key={id} id={id} /> : screen === "games" ? <GameList /> : screen === "scout" ? (id ? <GoaliePage key={id} id={id} /> : <Scout />) : screen === "glossary" ? <Glossary /> : screen === "season" ? <SeasonStats /> : screen === "critical" ? <CriticalMoments /> : <SeasonMap />}
+        {screen === "game" && id ? <GameStats key={id} id={id} /> : screen === "games" ? <GameList /> : screen === "scout" ? (id ? <GoaliePage key={id} id={id} /> : <Scout />) : screen === "glossary" ? <Glossary /> : screen === "season" ? <SeasonStats /> : screen === "division" ? <Division /> : screen === "critical" ? <CriticalMoments /> : <SeasonMap />}
       </main>
       <ToastHost /><AskHost />
     </>
