@@ -12,6 +12,14 @@ npm run build
 names="$(mktemp)"; trap 'rm -f "$names"' EXIT
 ls ../rosters/*.csv >/dev/null
 for f in ../rosters/*.csv; do tail -n +2 "$f" | tr -d '\r' | cut -d, -f2; done | grep . > "$names"
+# Opponents' players too, from both scouting files.
+python3 -I - "../scout 2027/opponent scout 2027.json" "../scout 2027/goalie scout 2027.json" >> "$names" <<'PY'
+import json, sys
+teams, goalies = (json.load(open(p)) for p in sys.argv[1:])
+found = {p["name"].strip() for t in teams["teams"] for p in t["players"] + t["added"]} | {g["name"].strip() for g in goalies["goalies"]}
+assert len(found) > 300
+print("\n".join(sorted(n for n in found if " " in n)))
+PY
 [ -s "$names" ] || { echo "No roster names to check against. Nothing published."; exit 1; }
 echo "Checking for $(wc -l < "$names" | tr -d ' ') player names"
 if git grep -lFi -f "$names" || grep -rlFi -f "$names" dist; then echo "Player names found in the files above. Nothing published."; exit 1; fi

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { Cage, Field, HeatLayer, ShotDot } from "../Field";
 import { Fold } from "../Fold";
@@ -6,7 +6,8 @@ import { groups, percent, tally } from "../lib/counts";
 import { db } from "../lib/db";
 import { OUT, addScout, goalieRows, outOfCage, readScout, saveGoalie, toMark, type ScoutFile, type ScoutRow } from "../lib/scout";
 import { AREAS, BOUNCE, FEET, HANDS, HOW, UNSURE, cageMarked, place, tagShot, yardsOut } from "../lib/shots";
-import { Row, Table, useTagger } from "../tagging";
+import { Row, Table, useNotes, useTagger } from "../tagging";
+import { addTeamScout, readTeamScout, type TeamScoutFile } from "../lib/teamScout";
 import type { ScoutGoalie, ShotTags } from "../types";
 import { niceDate, plural } from "../ui";
 import { quarterName } from "./ImportPlays";
@@ -22,57 +23,67 @@ const about = (g: ScoutGoalie) => `${g.status}${g.filmTeam && g.filmTeam !== g.t
 /** Fewer than this, and a share is a hint, not a pattern. */
 const FEW = 15;
 
-/** Opens the scout file: the goalies we'll face and the goals they gave up last season. */
+/** Opens either scouting file: the goalies and the goals they gave up, or the opponent sheets. */
 function ScoutLoader({ first }: { first: boolean }) {
   const [file, setFile] = useState<ScoutFile | null>(null);
+  const [teams, setTeams] = useState<TeamScoutFile | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ bad: boolean; text: string } | null>(null);
   const open = async (f?: File) => {
     if (!f) return;
-    setMsg(null); setFile(null);
-    try { const s = readScout(await f.text()); if (s) setFile(s); else setMsg({ bad: true, text: "That isn't a goalie scout file. A season file goes on the Games page, and a backup on the Backup page." }); }
+    setMsg(null); setFile(null); setTeams(null);
+    try { const text = await f.text(), t = readTeamScout(text), s = t ? null : readScout(text); if (t) setTeams(t); else if (s) setFile(s); else setMsg({ bad: true, text: "That isn't a scouting file. A season file goes on the Games page, and a backup on the Backup page." }); }
     catch (e) { setMsg({ bad: true, text: (e as Error).message }); }
   };
   const add = async () => {
-    if (!file || busy) return;
+    if (!(file || teams) || busy) return;
     setBusy(true);
     try {
+      if (teams) {
+        const n = await addTeamScout(teams, db);
+        setTeams(null);
+        setMsg({ bad: false, text: n.added + n.updated ? [n.added && `Added ${plural(n.added, "opponent")}.`, n.updated && `Updated ${plural(n.updated, "opponent")}. Your notes are kept.`].filter(Boolean).join(" ") : "You already had everything in that file. Nothing was changed." });
+      } else if (file) {
       const n = await addScout(file, db);
       setFile(null);
       setMsg({ bad: false, text: n.goalies + n.games + n.updated ? [n.goalies && `Added ${plural(n.goalies, "goalie")}.`, n.games && `Added ${plural(n.games, "game")}.`, n.updated && `Updated ${plural(n.updated, "goalie")}. Your marks and notes are kept.`].filter(Boolean).join(" ") : "You already had everything in that file. Nothing was changed." });
+      }
     } catch { setMsg({ bad: true, text: "That didn't work. Nothing was changed. Try again." }); }
     setBusy(false);
   };
   return (
     <section>
-      <h2>{first ? "Start the goalie scout" : "Add a scout file"}</h2>
-      <p>The scout file has the goalies we'll face and every goal they gave up the season before, from each team's official play-by-play. It's called "goalie scout 2027.json". {!first && "Goalies you already have keep your marks and notes."}</p>
+      <h2>{first ? "Start scouting" : "Add a scouting file"}</h2>
+      <p>There are two files, in the "scout 2027" folder. Open them one at a time. "opponent scout 2027.json" has the opponent sheets. "goalie scout 2027.json" has the goalies and every goal they gave up. {!first && "Your marks and notes are always kept."}</p>
       {msg && <p className={msg.bad ? "error" : "good"} role="alert">{msg.text}</p>}
-      {!file ? <label className="filebtn">Open the scout file<input type="file" accept=".json,application/json" onChange={(e) => { void open(e.target.files?.[0]); e.target.value = ""; }} /></label>
-        : <div className="preview"><p><b>{file.season} goalie scout:</b> {plural(file.goalies.length, "goalie")}, {plural(file.games.length, "game")} from {file.season - 1}.</p>
-          <div className="actions"><button className="primary" disabled={busy} onClick={add}>{busy ? "Adding…" : "Add it"}</button><button disabled={busy} onClick={() => setFile(null)}>Cancel</button></div></div>}
+      {!file && !teams ? <label className="filebtn">Open a scouting file<input type="file" accept=".json,application/json" onChange={(e) => { void open(e.target.files?.[0]); e.target.value = ""; }} /></label>
+        : <div className="preview"><p>{teams ? <><b>{teams.season} opponent sheets:</b> {plural(teams.teams.length, "team")}.</> : file && <><b>{file.season} goalie scout:</b> {plural(file.goalies.length, "goalie")}, {plural(file.games.length, "game")} from {file.season - 1}.</>}</p>
+          <div className="actions"><button className="primary" disabled={busy} onClick={add}>{busy ? "Adding…" : "Add it"}</button><button disabled={busy} onClick={() => { setFile(null); setTeams(null); }}>Cancel</button></div></div>}
     </section>
   );
 }
 
-/** Every goalie we'll face, with how far along the marking is. */
+/** Every team we'll face, and every goalie with how far along the marking is. */
 export function Scout() {
   const data = useLiveQuery(async () => {
     const goalies = (await db.scoutGoalies.toArray()).filter((g) => !g.deleted).sort((a, b) => a.team.localeCompare(b.team) || b.last.games - a.last.games);
     return Promise.all(goalies.map(async (g) => { const rows = await goalieRows(g); return { g, all: rows.length, done: rows.filter((r) => !toMark(r.r.t)).length }; }));
   });
-  if (!data) return null;
+  const teams = useLiveQuery(async () => (await db.scoutTeams.toArray()).filter((t) => !t.deleted).sort((a, b) => b.season - a.season || a.team.localeCompare(b.team)));
+  if (!data || !teams) return null;
   const seasons = [...new Set(data.map((x) => x.g.season))];
   return (
     <>
-      <header className="top"><div><h1>Goalie scout</h1><p>{seasons.length ? `${seasons.join(", ")} opponents. ` : ""}{VIEW ? "Where" : "Mark where"} each goal these goalies gave up{seasons.length ? ` in ${seasons[0] - 1}` : ""} came from and where it went.</p></div></header>
+      <header className="top"><div><h1>Scouting</h1><p>Opponents and their goalies. Everything here is from last season's games, next to this season's rosters.</p></div></header>
+      {teams.length > 0 && <section><h2>Opponent sheets</h2><div className="chips teamlist">{teams.map((t) => <a key={t.id} className="button" href={`#/scout/${t.id}`}>{t.team}</a>)}</div></section>}
+      {data.length > 0 && <header className="top"><div><h2>Goalies</h2><p>{seasons.length ? `${seasons.join(", ")} opponents. ` : ""}{VIEW ? "Where" : "Mark where"} each goal these goalies gave up{seasons.length ? ` in ${seasons[0] - 1}` : ""} came from and where it went.</p></div></header>}
       {data.length > 0 && <ul className="rows gamelist">{data.map(({ g, all, done }) => (
         <li key={g.id}><span><b>{g.team}: {g.number && `#${g.number} `}{g.name}</b><br />
           <small>{about(g)}<br />
             {line(g)}{line(g) && <br />}
             {all ? `${done} of ${plural(all, "goal")} marked` : g.last.games ? "No goals to mark" : ""}</small></span>
           <a className="button" href={`#/scout/${g.id}`} onClick={() => !VIEW && all && done < all && localStorage.setItem(`goalie-tab-${g.id}`, "mark")}>{all && done < all && !VIEW ? "Mark goals" : "Open"}</a></li>))}</ul>}
-      {VIEW ? !data.length && <p className="empty">No goalie scout shared yet.</p> : <ScoutLoader first={!data.length} />}
+      {VIEW ? !data.length && !teams.length && <p className="empty">No scouting shared yet.</p> : <ScoutLoader first={!data.length && !teams.length} />}
     </>
   );
 }
@@ -93,17 +104,17 @@ export function GoaliePage({ id }: { id: string }) {
     return g && !g.deleted ? { g, rows: await goalieRows(g) } : null;
   }, [id]);
   if (data === undefined) return null;
-  if (!data) return <p className="empty">This goalie isn't here. <a href="#/scout">Back to the goalie scout</a></p>;
+  if (!data) return <p className="empty">This goalie isn't here. <a href="#/scout">Back to scouting</a></p>;
   const { g, rows } = data;
   const r = rows.find((x) => x.r.id === picked) ?? rows.find((x) => toMark(x.r.t)) ?? rows[0];
   const left = rows.filter((x) => toMark(x.r.t)).length;
   const header = (
-    <header className="slim stick goaliehead"><a className="back" href="#/scout">Goalie scout</a><h1 title={`${g.name}, ${g.team}`}>{g.name}</h1><p className="count">{rows.length ? `${rows.length - left} of ${rows.length} marked` : ""}</p>
+    <header className="slim stick goaliehead"><a className="back" href="#/scout">Scouting</a><h1 title={`${g.name}, ${g.team}`}>{g.name}</h1><p className="count">{rows.length ? `${rows.length - left} of ${rows.length} marked` : ""}</p>
       <div className="choices tabs"><button aria-pressed={tab === "mark"} onClick={() => go("mark")}>Mark goals</button><button aria-pressed={tab === "map"} onClick={() => go("map")}>Where he gets beaten</button></div>
       <span className="did" role="status">{tab === "mark" && history[history.length - 1]?.done}</span>
       {tab === "mark" && <button disabled={!history.length} onClick={undoLast}>Undo</button>}</header>
   );
-  if (VIEW) return <div><header className="slim stick goaliehead"><a className="back" href="#/scout">Goalie scout</a><h1 title={`${g.name}, ${g.team}`}>{g.name}, {g.team}</h1><p className="count">{rows.length ? `${rows.length - left} of ${rows.length} goals marked` : ""}</p></header><GoalieMaps g={g} rows={rows} /></div>;
+  if (VIEW) return <div><header className="slim stick goaliehead"><a className="back" href="#/scout">Scouting</a><h1 title={`${g.name}, ${g.team}`}>{g.name}, {g.team}</h1><p className="count">{rows.length ? `${rows.length - left} of ${rows.length} goals marked` : ""}</p></header><GoalieMaps g={g} rows={rows} /></div>;
   if (tab === "map" || !r) return <div>{header}<GoalieMaps g={g} rows={rows} /></div>;
 
   /** The double-tap guard goes by the question, so a second tap can't clear what the first one picked. */
@@ -166,15 +177,7 @@ const side = (box: string, hand: string) => {
 
 function GoalieMaps({ g, rows }: { g: ScoutGoalie; rows: ScoutRow[] }) {
   const [game, setGame] = useState(""), [view, setView] = useState<"heat" | "dots" | "3d">("heat"), [withOut, setWithOut] = useState(false);
-  const [notes, setNotes] = useState(g.notes);
-  // Notes save a moment after you stop typing, and when you leave the box.
-  const timer = useRef(0), typed = useRef(g.notes);
-  const keep = () => { clearTimeout(timer.current); if (typed.current !== g.notes) void setGoalie({ notes: typed.current }); };
-  useEffect(() => {
-    const away = () => { if (document.visibilityState === "hidden") keep(); };
-    document.addEventListener("visibilitychange", away);
-    return () => { document.removeEventListener("visibilitychange", away); keep(); };
-  }, []);
+  const box = useNotes(g.notes, (notes) => void saveGoalie(g.id, { notes }));
   const games = groups(rows, (x) => x.gameId).map((x) => x.rows[0]).sort((a, b) => (a.date < b.date ? -1 : 1));
   const inGame = rows.filter((x) => !game || x.gameId === game), outs = inGame.filter((x) => outOfCage(x.r.t)).length;
   const list = withOut ? inGame : inGame.filter((x) => !outOfCage(x.r.t));
@@ -193,7 +196,7 @@ function GoalieMaps({ g, rows }: { g: ScoutGoalie; rows: ScoutRow[] }) {
       <section className="goalienote">
         <p>{about(g)}.{line(g) && ` ${line(g)}.`}</p>
         {VIEW ? <>{g.hand && <p>He's a {g.hand === "Right" ? "righty" : "lefty"}.</p>}{g.notes && <p className="notes">{g.notes}</p>}</> : <><Row label="Is he a righty or lefty?" hint="Optional. Splits goals into stick side and off side">{HANDS.map((h) => <button key={h} aria-pressed={g.hand === h} onClick={() => void setGoalie({ hand: g.hand === h ? "" : h })}>{h}</button>)}</Row>
-        <label className="notes">Notes<textarea rows={3} value={notes} onChange={(e) => { setNotes(e.target.value); typed.current = e.target.value; clearTimeout(timer.current); timer.current = window.setTimeout(keep, 800); }} onBlur={keep} placeholder="What you see on film" /></label></>}
+        <label className="notes">Notes<textarea rows={3} placeholder="What you see on film" {...box} /></label></>}
       </section>
       {!rows.length ? <p className="empty">No goals on film for him.</p> : <>
         <p className="hint">Goals only, no saves. A busy spot may just be where teams shoot most, not a spot he's bad at.</p>

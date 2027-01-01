@@ -50,12 +50,12 @@ export class WrongPassword extends Error {}
 export async function forStaff(d: StatsDB): Promise<Shared> {
   const { snap } = await takeSnapshot(d);
   const live = <T extends { deleted?: boolean }>(l: T[]) => l.filter((r) => !r.deleted);
-  return { madeAt: Date.now(), snap: inOrder({ ...snap, teams: live(snap.teams), players: live(snap.players), games: live(snap.games), plays: live(snap.plays), possessions: live(snap.possessions), faceoffs: snap.faceoffs, shots: snap.shots, scoutGoalies: live(snap.scoutGoalies), scoutGames: live(snap.scoutGames) }) };
+  return { madeAt: Date.now(), snap: inOrder({ ...snap, teams: live(snap.teams), players: live(snap.players), games: live(snap.games), plays: live(snap.plays), possessions: live(snap.possessions), faceoffs: snap.faceoffs, shots: snap.shots, scoutGoalies: live(snap.scoutGoalies), scoutGames: live(snap.scoutGames), scoutTeams: live(snap.scoutTeams) }) };
 }
 
 /** Puts what's in the staff link on this device, replacing what was there before. Only used on the staff page. */
 export async function showShared(d: StatsDB, s: Shared) {
-  const t = ["teams", "players", "games", "plays", "possessions", "faceoffs", "shots", "scoutGoalies", "scoutGames"] as const;
+  const t = ["teams", "players", "games", "plays", "possessions", "faceoffs", "shots", "scoutGoalies", "scoutGames", "scoutTeams"] as const;
   await d.transaction("rw", t.map((x) => d.table(x)), async () => {
     for (const x of t) { await d.table(x).clear(); await d.table(x).bulkPut(s.snap[x]); }
   });

@@ -88,3 +88,18 @@ export const StatList = ({ stats }: { stats: { id: string; name: string; what: s
     <li key={s.id}><details><summary><span>{s.name}</span><b>{s.text}</b></summary><p>{s.what}</p><p><b>How it's figured:</b> {s.how}</p><p><b>Why it matters:</b> {s.why}</p></details></li>
   ))}</ul>
 );
+
+/** A notes box that saves a moment after typing stops, and when he leaves the box or the page. A newer note from another device shows up unless he's in the middle of typing. */
+export function useNotes(value: string, save: (text: string) => void) {
+  const [text, setText] = useState(value), timer = useRef(0), typed = useRef(value), saved = useRef(value), run = useRef(save);
+  run.current = save;
+  const keep = () => { clearTimeout(timer.current); if (typed.current !== saved.current) { saved.current = typed.current; run.current(typed.current); } };
+  useEffect(() => { if (typed.current === saved.current) { typed.current = saved.current = value; setText(value); } }, [value]);
+  useEffect(() => {
+    const away = () => { if (document.visibilityState === "hidden") keep(); };
+    document.addEventListener("visibilitychange", away);
+    return () => { document.removeEventListener("visibilitychange", away); keep(); };
+  }, []);
+  const onChange = (e: { target: { value: string } }) => { typed.current = e.target.value; setText(e.target.value); clearTimeout(timer.current); timer.current = window.setTimeout(keep, 800); };
+  return { value: text, onChange, onBlur: keep };
+}

@@ -1,6 +1,6 @@
 import { VIEW } from "./view";
 import Dexie, { type Table } from "dexie";
-import { DU_ID, type Faceoff, type Game, type Play, type Player, type Possession, type Rec, type ScoutGame, type ScoutGoalie, type Shot, type Team } from "../types";
+import { DU_ID, type Faceoff, type Game, type Play, type Player, type Possession, type Rec, type ScoutGame, type ScoutGoalie, type ScoutTeam, type Shot, type Team } from "../types";
 
 /** Facts about this device only. Never included in a backup (it holds the GitHub key). */
 export interface Meta { key: string; value: unknown }
@@ -15,6 +15,7 @@ export class StatsDB extends Dexie {
   shots!: Table<Shot, string>;
   scoutGoalies!: Table<ScoutGoalie, string>;
   scoutGames!: Table<ScoutGame, string>;
+  scoutTeams!: Table<ScoutTeam, string>;
   meta!: Table<Meta, string>;
   constructor(name = "du-lacrosse-stats") {
     super(name);
@@ -28,6 +29,7 @@ export class StatsDB extends Dexie {
     this.version(3).stores({ faceoffs: "id, gameId" });
     this.version(4).stores({ shots: "id, gameId" });
     this.version(5).stores({ scoutGoalies: "id", scoutGames: "id" });
+    this.version(6).stores({ scoutTeams: "id" });
     this.on("populate", (tx) => {
       // updatedAt 1 = "never edited", so it can't beat a real change from another device.
       void tx.table("teams").add({ id: DU_ID, name: "Denver", updatedAt: 1 });
@@ -46,7 +48,7 @@ export const inOrder = <T extends object>(x: T): T => Object.fromEntries(Object.
 export const getMeta = async <T>(key: string, d: StatsDB = db) => (await d.meta.get(key))?.value as T | undefined;
 export const setMeta = (key: string, value: unknown, d: StatsDB = db) => d.meta.put({ key, value });
 
-export interface Tables { teams: Team; players: Player; games: Game; plays: Play; possessions: Possession; faceoffs: Faceoff; shots: Shot; scoutGoalies: ScoutGoalie; scoutGames: ScoutGame }
+export interface Tables { teams: Team; players: Player; games: Game; plays: Play; possessions: Possession; faceoffs: Faceoff; shots: Shot; scoutGoalies: ScoutGoalie; scoutGames: ScoutGame; scoutTeams: ScoutTeam }
 
 /** The only way the app saves your work. Stamps the time and marks that a backup is needed, all or nothing. */
 export async function save<T extends keyof Tables>(table: T, recs: (Omit<Tables[T], "updatedAt"> & { id: string })[], d: StatsDB = db) {

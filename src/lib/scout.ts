@@ -29,13 +29,15 @@ export async function saveGoalie(id: string, patch: Partial<Pick<ScoutGoalie, "h
   const now = await d.scoutGoalies.get(id);
   if (!now) return;
   const when = { ...now.when };
-  for (const k of Object.keys(patch)) when[k] = Date.now();
+  for (const k of Object.keys(patch)) when[k] = Math.max(Date.now(), (when[k] ?? 0) + 1);
   await save("scoutGoalies", [{ ...now, ...patch, when }], d);
 }
-/** Combine one goalie from two devices: the newest record, with the newest hand and notes. */
+/** Combine one goalie from two devices: the newest scout file's facts, with the newest hand and notes. */
 export function mergeGoalie(a: ScoutGoalie, b: ScoutGoalie): ScoutGoalie {
   const [old, now] = b.updatedAt > a.updatedAt ? [a, b] : [b, a];
   const out = { ...now, when: { ...now.when } };
+  // Typing a note on a device with the old file can't bring back his old status or numbers.
+  if ((old.when?.file ?? 0) > (now.when?.file ?? 0)) { const { team, filmTeam, name, number, status, last } = old; Object.assign(out, { team, filmTeam, name, number, status, last }); out.when.file = old.when!.file; }
   for (const k of ["hand", "notes"] as const) if ((old.when?.[k] ?? 0) > (now.when?.[k] ?? 0)) { out[k] = old[k]; out.when[k] = old.when![k]; }
   return out;
 }
@@ -142,7 +144,7 @@ export async function addScout(file: ScoutFile, d: StatsDB = db) {
       const id = goalieId(file.season, g.team, g.name), old = await d.scoutGoalies.get(id);
       if (old) {
         const fresh = { ...old, team: g.team, filmTeam: g.filmTeam, name: g.name, number: g.number, status: g.status, last: g.last };
-        if (JSON.stringify(fresh) !== JSON.stringify(old)) { await d.scoutGoalies.put({ ...fresh, updatedAt: Math.max(Date.now(), old.updatedAt + 1) }); n.updated++; }
+        if (JSON.stringify(fresh) !== JSON.stringify(old)) { await d.scoutGoalies.put({ ...fresh, when: { ...old.when, file: Math.max(Date.now(), (old.when?.file ?? 0) + 1) }, updatedAt: Math.max(Date.now(), old.updatedAt + 1) }); n.updated++; }
         continue;
       }
       await d.scoutGoalies.put({ ...g, id, season: file.season, hand: "", notes: "", updatedAt: 1 });

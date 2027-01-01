@@ -192,3 +192,24 @@ export interface ScoutGoalie extends Rec {
   /** Last season, from the official stats. */
   last: { games: number; minutes: string; goalsAgainst: number; saves: number };
 }
+
+/** [player's place in the list, goals, assists, shots, shots on goal, ground balls, turnovers, caused turnovers, faceoffs won, faceoffs lost] */
+export type TeamLine = number[];
+export interface TeamPlayer { name: string; number: string; pos: string; /** Class in the new season if he's back, or last season if not. */ year: string;
+  /** Back = on the new roster. Gone = not on it. Unknown = the roster isn't posted. */ now: "Back" | "Gone" | "Unknown" }
+/** A team we'll face: last season's box scores and the new roster. Only the notes are the coach's. */
+export interface ScoutTeam extends Rec {
+  team: string; season: number;
+  /** When the scouting file was made, so an older file never replaces a newer one. */
+  made: number;
+  /** When the new roster was read, or "" if it wasn't posted. */
+  roster: string;
+  players: TeamPlayer[];
+  games: { date: string; opponent: string; us: number; them: number; lines: TeamLine[];
+    /** [player, seconds played, goals against, saves] */ goalies: number[][];
+    /** [quarter, scorer, passer or -1, 1 if man-up]. Scorer is -1 if the sheet leaves him out. */ goals: number[][];
+    /** Goals allowed in each quarter. */ against: number[] }[];
+  /** New to the roster. `line` is his last season at another Division I school: games, then the same order as TeamLine after the player. */
+  added: { name: string; number: string; pos: string; year: string; from: string; line?: number[] }[];
+  notes: string; when?: Record<string, number>;
+}
