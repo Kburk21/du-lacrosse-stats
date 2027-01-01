@@ -30,20 +30,20 @@ export const seconds = (clock: string) => { const [m, s] = clock.split(":").map(
 
 /** These lines name a team with nothing after it, so they tell us what each team is called. */
 const TEAM_LINES = [
-  /at goalie for (.+?)\.?$/, /^Clear attempt by (.+?) (?:good|failed)\.?$/i, /^Timeout by (.+?)\.?$/i,
+  /at goalie for (.+?)\.?$/, /^Clear attempt by (.+?) (?:good|failed)\.?$/i, /^Timeout by (?!(?:the )?(?:officials?|refs?|referees?|media)\b)(.+?)\.?$/i,
   /clock violation by (.+?)\.?$/i, /^Faceoff .+ won by (.+?)(?: \(|,|\.?$)/i,
 ];
 const PLAY_LINE = /^(Faceoff |Shot by |GOAL by |Turnover by |Ground ball pickup |Clear attempt |Penalty on |Timeout by |\d+-second clock |Shot clock |Media Timeout|Play under review)|at goalie for /i;
 
 /** Lines that aren't plays, on sheets from some other schools. */
-const NOT_PLAYS = /^Start of Quarter|\bStarters: |^End[- ]of[- ](period|game|quarter)|^Start of (\w+ )?(period|game)| substitution: .+ for /i;
+const NOT_PLAYS = /^Start of Quarter|\bStarters: |^End[- ]of[- ](period|game|quarter|ot\b)|^Start of (\w+ )?(period|game|ot\b)| substitution: .+ for /i;
 
 /** `US` is whose side we're on: Denver, or for the goalie scout, the team we're scouting. */
 function readRows(all: Row[], US: RegExp = DENVER): Omit<PlayByPlay, "title" | "official"> {
   const rows = all.filter((r) => !NOT_PLAYS.test(r.text));
   const problems: string[] = [];
   const names = new Set<string>();
-  for (const r of rows) for (const re of TEAM_LINES) { const m = r.text.match(re); if (m) names.add(m[1]); }
+  for (const r of rows) for (const re of TEAM_LINES) { const m = r.text.match(re); if (m) names.add(m[1].trim()); }
   const them = [...names].filter((n) => !US.test(n)), us = [...names].filter((n) => US.test(n));
   if (!us.length) throw new Error("I couldn't find Denver in this play-by-play. Make sure it's one of our games.");
   if (!them.length) throw new Error("I couldn't tell who the other team is. Paste the whole quarter, from the first play to End of Period.");
@@ -52,19 +52,19 @@ function readRows(all: Row[], US: RegExp = DENVER): Omit<PlayByPlay, "title" | "
   const side = (n: string): Side => (US.test(n) ? "us" : "them");
   const re = (s: string) => new RegExp(s.replace("TEAM", T), "i");
   const R = {
-    goalie: re("^(.+) at goalie for TEAM\\.?$"),
+    goalie: re("^(?:(.+) )?at goalie for TEAM ?\\.?$"),
     faceoff: re("^Faceoff (.+?) vs\\.? (.+?) won by TEAM(?!\\w)(.*)$"),
     faceoffGround: /Ground ball pickup by /i,
     goal: re("^GOAL by TEAM (.+?)((?: ?\\([^)]*\\))*)(?:, Assist by (.+?))?(?:, goal number.*)?\\.?$"),
     saved: re("^(?:2-point )?Shot by TEAM (.+?),?(?: TEAM)? SAVE (?:by )?(.+?)\\.?$"),
-    shot: re("^(?:2-point )?Shot by TEAM (.+)$"),
+    shot: re("^(?:2-point )?Shot by TEAM(?: (.+))?$"),
     turnover: re("^Turnover by TEAM(?: (.+?))??(?: \\(caused by (.+?)(?: on an? [a-z ]+)?\\))?\\.?$"),
     ground: re("^(?:Ground ball pickup|Draw control) by TEAM(?: (.+?))?\\.?$"),
     clear: re("^Clear attempt by TEAM (good|failed)\\.?$"),
-    shotClock: re("clock violation by TEAM\\.?$"),
+    shotClock: re("clock violation by TEAM ?\\.?$"),
     penalty: re("^Penalty on TEAM (.+?) \\(([^()]+)\\)(.*)$"),
-    foul: re("^Foul on TEAM (.+?)\\.?$"),
-    timeout: re("^(?:Timeout by|time out) TEAM\\.?$"),
+    foul: re("^Foul on TEAM(?: (.+?))?\\.?$"),
+    timeout: re("^(?:Timeout by|time ?out) TEAM ?\\.?$"),
   };
 
   // Faceoffs read "away player vs home player". Work out which one we are.
@@ -92,6 +92,7 @@ function readRows(all: Row[], US: RegExp = DENVER): Omit<PlayByPlay, "title" | "
     } else if ((m = r.text.match(R.saved))) set("shot", side(m[1]), m[2], m[3], "Saved");
     else if ((m = r.text.match(R.shot))) {
       // The result is the part in capitals at the end: "Colt Reed HIT POST". Initials like "AJ" are part of the name.
+      m[2] ??= "";
       const s = m[2].match(/^(.+?) ((?:WIDE|HIGH|LOW|HIT|BLOCKED|SAVED?|MISSED|OFF)\b[A-Z -]*)\.?$/) ?? m[2].match(/^(.+?(?: (?:II|III|IV))?) (?!(?:II|III|IV)\.?$)([A-Z]{2}[A-Z -]*)\.?$/);
       set("shot", side(m[1]), s ? s[1] : m[2].replace(/\.$/, ""), "", s ? sentence(s[2]) : "");
     } else if ((m = r.text.match(R.turnover))) set("turnover", side(m[1]), m[2], m[3]);
@@ -99,10 +100,12 @@ function readRows(all: Row[], US: RegExp = DENVER): Omit<PlayByPlay, "title" | "
     else if ((m = r.text.match(R.clear))) set("clear", side(m[1]), "", "", sentence(m[2]));
     else if ((m = r.text.match(R.shotClock))) set("shotClock", side(m[1]));
     else if ((m = r.text.match(R.penalty))) set("penalty", side(m[1]), /^team$/i.test(m[2]) ? "" : m[2], "", sentence(m[3].replace("/", ", ")));
-    else if ((m = r.text.match(R.foul))) set("penalty", side(m[1]), m[2]);
+    else if ((m = r.text.match(R.foul))) set("penalty", side(m[1]), m[2] ?? "");
     else if ((m = r.text.match(R.timeout))) set("timeout", side(m[1]));
-    else if ((m = r.text.match(R.goalie))) set("goalie", side(m[2]), m[1]);
-    else if (/^(media|medic|officials?) (time ?out|t\.?o\b)|turned over by ref|officials? review|lightning delay|^goal scored with|^\w+ (timeout|goal) at \d|media timeout|under review|clock warning|challenge|^replay\.?$|after review|^call is (upheld|overturned)/i.test(r.text)) set("break", "");
+    // Typed by hand with the school's name: "Timeout Hampton", when the sheet calls them HAMP.
+    else if ((m = r.text.match(/^time ?out ([a-z][a-z .']+)$/i)) && [...names].some((n) => m![1].toLowerCase().startsWith(n.toLowerCase()))) set("timeout", side([...names].find((n) => m![1].toLowerCase().startsWith(n.toLowerCase()))!));
+    else if ((m = r.text.match(R.goalie))) set("goalie", side(m[2]), m[1] ?? "");
+    else if (/^time ?out by (the )?(officials?|refs?|referees?|media)\b|^(media|medic|officials?) (time ?out|t\.?o\b)|turned over by ref|officials? review|lightning delay|^goal scored with|^\w+ (timeout|goal) at \d|media timeout|under review|clock warning|challenge|^replay\.?$|after review|^call is (upheld|overturned)/i.test(r.text)) set("break", "");
     return p;
   });
   for (const p of plays) if (p.type === "unknown") problems.push(`I couldn't read this line: "${p.raw}"`);

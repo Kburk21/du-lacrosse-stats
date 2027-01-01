@@ -12,7 +12,7 @@ import { vs } from "./Games";
 const per = (n: number) => signed(Math.round(n * 10) / 10);
 const points = (s: Score) => `${s.us}–${s.them}`;
 const US = "Denver", COMPARE = "compare";
-/** All four moments added up: 65% won at exactly +3, 90% at exactly +4 (232 games, 2026). */
+/** All four moments added up: 69% won at exactly +3, 87% at exactly +4 (570 games, 2026). */
 const TARGET = 4;
 interface Row { id: string; season: number; date: string; c: Critical; label: string; them: string }
 
@@ -22,8 +22,15 @@ const files = Object.values(import.meta.glob("../data/critical-2026/*.json", { e
 const GROUPS = [
   { name: "Big East", teams: ["Georgetown", "Marquette", "Providence", "St. John's", "Villanova"] },
   { name: "ACC", teams: ["Duke", "North Carolina", "Notre Dame", "Syracuse", "Virginia"] },
-  { name: "Big Ten", teams: ["Johns Hopkins", "Maryland", "Michigan", "Ohio State", "Rutgers"] },
-  { name: "Ivy League", teams: ["Brown", "Cornell", "Dartmouth", "Penn", "Princeton", "Yale"] },
+  { name: "Big Ten", teams: ["Johns Hopkins", "Maryland", "Michigan", "Ohio State", "Penn State", "Rutgers"] },
+  { name: "Ivy League", teams: ["Brown", "Cornell", "Dartmouth", "Harvard", "Penn", "Princeton", "Yale"] },
+  { name: "Patriot League", teams: ["Army", "Boston University", "Bucknell", "Colgate", "Holy Cross", "Lafayette", "Lehigh", "Loyola", "Navy"] },
+  { name: "Atlantic 10", teams: ["Delaware", "High Point", "Hobart", "Massachusetts", "Richmond", "Saint Joseph's", "St. Bonaventure"] },
+  { name: "CAA", teams: ["Drexel", "Fairfield", "Hampton", "Hofstra", "Monmouth", "Stony Brook", "Towson"] },
+  { name: "ASUN", teams: ["Air Force", "Bellarmine", "Jacksonville", "Mercer", "Queens", "Utah"] },
+  { name: "America East", teams: ["Binghamton", "Bryant", "NJIT", "UAlbany", "UMass Lowell", "UMBC", "Vermont"] },
+  { name: "MAAC", teams: ["Canisius", "Iona", "Manhattan", "Marist", "Merrimack", "Mount St. Mary's", "Quinnipiac", "Sacred Heart", "Siena"] },
+  { name: "NEC", teams: ["Cleveland State", "Detroit Mercy", "Le Moyne", "LIU", "Mercyhurst", "Robert Morris", "VMI", "Wagner"] },
 ];
 const SEMIS = ["Princeton", "Notre Dame", "Syracuse", "Duke"];
 const TEAMS: { team: string; rows: Row[] }[] = files
@@ -31,6 +38,7 @@ const TEAMS: { team: string; rows: Row[] }[] = files
 
 const sumTrips = (cs: Critical[], s: "us" | "them"): Count => ({ top: cs.reduce((n, c) => n + c.trips[s].top, 0), of: cs.reduce((n, c) => n + c.trips[s].of, 0) });
 const scored = (t: TimeoutPlay) => t.winner === t.ball;
+const wonGame = (c: Critical) => (net(c.final) > 0 ? "Win" : "Loss");
 const regulation = (cs: Critical[]) => addUp(cs.flatMap((c) => [...c.windows, c.rest]));
 
 /** The coach's Critical Moment Theorem: four moments, and whether winning them goes with winning games. */
@@ -79,6 +87,8 @@ export function CriticalMoments() {
       <p className="hint">The idea: the games that matter are won in four moments. Plus/minus is {S.ours} goals minus {du ? "our" : "their"} opponents'. It all comes from the official play-by-play, so nothing needs tagging. Overtime is left out.</p>
       <Table title="The four moments" note="A timeout has no plus or minus. Whoever wins the possession gets a point." head={["Moment", "When", S.us, them, "Plus/minus"]}
         rows={QUALITIES.map((q) => { const s = addUp(cs.map((c) => quality(c, q.id))); return [q.name, q.id === "timeout" ? "Both teams' timeouts, not media" : q.when, String(s.us), String(s.them), q.id === "timeout" ? "Points only" : signed(net(s))]; })} />
+      {!one && <Table title="Plus/minus in each stretch, by game" note="By game minute. + means outscored the opponent in those minutes, and − means got outscored. One game is only a few goals, so look for what keeps showing up. Pick one game above to see its timeouts." head={["Game", ...WINDOWS.map((w) => `Min ${w.id}`), "All six", "Win/Loss"]}
+        rows={[...picked.map((g) => [`${g.label}, ${niceDate(g.date)}`, ...g.c.windows.map((s) => signed(net(s))), signed(net(addUp(g.c.windows))), wonGame(g.c)]), ["All games", ...windows.map((s) => signed(net(s))), signed(net(inside)), record(cs)]]} />}
       <Table title="Each stretch of the game" note={one ? "One game is only a few goals. Pick Every game to see which stretch stands out." : `Usual is what ${S.ours} full-game plus/minus would give in that many minutes. A stretch stands out when it's further from usual than luck normally explains. With only ${plural(cs.length, "game")}, treat it as something to check on film, not proof. "While close" counts only goals scored when neither team led by more than ${CLOSE} just before the goal. The comparison with usual counts every goal.`}
         head={["Minutes", "On the clock", `${S.our} goals`, one ? `${them} goals` : "Opponents' goals", "Plus/minus", ...(one ? [] : ["Usual", "Compared with usual", "Plus/minus while close"])]}
         rows={[...WINDOWS.map((w, i) => [w.id, w.say, ...row(windows[i]), ...(one ? [] : [usual(w.minutes * cs.length), verdict(windows[i], w.minutes * cs.length), signed(net(close[i]))])]),
@@ -94,8 +104,7 @@ export function CriticalMoments() {
           <Table title="Does it win games?" note={`${S.our} record when ${du ? "we" : "they"} won, tied or lost each moment in that game. A better record when a moment is won doesn't prove it matters, because those goals count in the final score too. The Rest of the game row covers 38 minutes, so it naturally goes with winning more. With this few games, it's a hint, not proof.${overtime ? " Records include games decided in overtime." : ""}`}
             head={["Moment", `${S.our} record when ${du ? "we" : "they"} won it`, "When it was even", "When the opponent won it"]} rows={[...QUALITIES.map((q) => split(q.name, (c) => quality(c, q.id))), split("All six stretches together", (c) => addUp(c.windows)), split("Rest of the game", (c) => c.rest)]} />
           <Table title={`How many of the four ${du ? "we" : team} won`} head={["Moments won", "Games", `${S.our} record`]} rows={[4, 3, 2, 1, 0].map((n) => { const l = cs.filter((c) => momentsWon(c) === n); return [String(n), String(l.length), record(l)]; })} />
-          <Table title="Game by game" note="Plus/minus by game minute, then timeout points." head={["Game", "Score", ...WINDOWS.map((w) => `Min ${w.id}`), "All six", `Timeouts, ${S.obj}–them`, "Moments won"]}
-            rows={picked.map((g) => [`${g.label}, ${niceDate(g.date)}`, `${net(g.c.final) > 0 ? "W" : "L"} ${points(g.c.final)}`, ...g.c.windows.map((s) => signed(net(s))), signed(net(addUp(g.c.windows))), points(timeoutScore(g.c.timeouts)), `${momentsWon(g.c)} of 4`])} />
+          <Table title="Timeouts and moments won, by game" head={["Game", `Timeout points, ${S.obj}–them`, "Moments won", "Win/Loss"]} rows={picked.map((g) => [`${g.label}, ${niceDate(g.date)}`, points(timeoutScore(g.c.timeouts)), `${momentsWon(g.c)} of 4`, wonGame(g.c)])} />
         </>}
     </div>
   );
@@ -122,13 +131,13 @@ function Compare({ ours }: { ours: Row[] }) {
   };
   return <>
     <p className="hint">Treat this as a hint, not proof. Good teams win more of everything, and goals in these moments count in the final score too. Denver's numbers include any possession fixes made in the app. The other teams' come straight from the official sheets.</p>
-    <Table title="The number to hit" note={`The number is +${TARGET}: add up all four moments and finish at least ${TARGET} ahead. Each goal is a point, and so is each possession won after a timeout. A goal right after a timeout can count as both. This isn't the lead on the scoreboard. The table shows how often the team that was ahead by each amount won the game, in ${plural(games.length, "game")}, each counted once. Some rows are only a few dozen games, so don't read much into the jump from +3 to +4. A lead in the rest of the game holds up just as well, so these minutes aren't shown to matter more than others.`}
+    <Table title="The number to hit" note={`The number is +${TARGET}: add up all four moments and finish at least ${TARGET} ahead. Each goal is a point, and so is each possession won after a timeout. A goal right after a timeout can count as both. This isn't the lead on the scoreboard. The table shows how often the team that was ahead by each amount won the game, in ${plural(games.length, "game")}, each counted once. A lead in the rest of the game holds up just as well, so these minutes aren't shown to matter more than others.`}
       head={["Won the moments by", "All four moments: exactly this", "All four moments: this or more", "Goals only, no timeouts: this or more", "Rest of the game: this or more"]}
       rows={[1, 2, 3, 4, 5, 6].map((n) => [`+${n}`, percent(aheadWon(games, fourMargin, n, true)), percent(aheadWon(games, fourMargin, n)), percent(aheadWon(games, goalMargin, n)), percent(aheadWon(games, rest, n))])} />
     <Table title="How often winning a moment goes with winning the game" note="Of the games where one team won the moment, how many that team won. Even games are left out. For the three goal moments, compare with about 70%: that's how often the team that won any other 8-minute or 6-minute stretch won the game. So these moments don't stand out from the rest of the game. The last two rows cover more minutes, so they're naturally higher." head={["Moment", "Won the game", `Games decided by ${CLOSE} or fewer`]}
       rows={[...QUALITIES.map((q) => moment(q.name, (c) => net(quality(c, q.id)))), moment(`All six stretches together (${WINDOW_MINUTES} minutes)`, goalMargin), moment(`Rest of the game (${60 - WINDOW_MINUTES} minutes)`, rest)]} />
     <div className="filters left"><select aria-label="Which teams" value={group} onChange={(e) => setGroup(e.target.value)}><option value="">By conference</option>{GROUPS.map((g) => <option key={g.name} value={g.name}>{g.name} teams</option>)}</select></div>
-    <p className="hint">The semifinal teams were Princeton (champion), Notre Dame, Syracuse and Duke. In the tables below, a game between two teams in the same row counts once for each. Penn State and Harvard aren't included, because their stats pages couldn't be read.{ours.length ? "" : " Denver shows up here once its games are loaded."}</p>
+    <p className="hint">The semifinal teams were Princeton (champion), Notre Dame, Syracuse and Duke. In the tables below, a game between two teams in the same row counts once for each.{ours.length ? "" : " Denver shows up here once its games are loaded."}</p>
     <Table title={`Record at +${TARGET} or better`} note={`+${TARGET} or better means all four moments added up, with each possession won after a timeout worth a point. Those goals count in the final score too, so a good record here is expected. In the last two columns, a moment that ended even doesn't count as won.`} head={["Team", "Record", `+${TARGET} or better`, `Below +${TARGET}`, "Won 2 or more of the 4", "Won 0 or 1 of the 4"]}
       rows={list.map((t) => [t.name, record(t.cs), when(t.cs, (c) => fourMargin(c) >= TARGET), when(t.cs, (c) => fourMargin(c) < TARGET), when(t.cs, (c) => momentsWon(c) >= 2), when(t.cs, (c) => momentsWon(c) < 2)])} />
     <Table title="Record when a team won each moment" note="Games where the moment was even aren't in this table or the next one, so the two don't add up to the full record. Rest of the game covers 38 minutes, so it naturally goes with winning more." head={["Team", ...QUALITIES.map((q) => q.name), "Rest of the game"]} rows={list.map((t) => [t.name, ...QUALITIES.map((q) => when(t.cs, (c) => net(quality(c, q.id)) > 0)), when(t.cs, (c) => rest(c) > 0)])} />
