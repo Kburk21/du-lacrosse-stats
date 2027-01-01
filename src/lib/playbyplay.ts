@@ -36,7 +36,7 @@ const TEAM_LINES = [
 const PLAY_LINE = /^(Faceoff |Shot by |GOAL by |Turnover by |Ground ball pickup |Clear attempt |Penalty on |Timeout by |\d+-second clock |Shot clock |Media Timeout|Play under review)|at goalie for /i;
 
 /** Lines that aren't plays, on sheets from some other schools. */
-const NOT_PLAYS = /^Start of Quarter|\bStarters: |^End[- ]of[- ](period|game|quarter)|^Start of (period|game)| substitution: .+ for /i;
+const NOT_PLAYS = /^Start of Quarter|\bStarters: |^End[- ]of[- ](period|game|quarter)|^Start of (\w+ )?(period|game)| substitution: .+ for /i;
 
 /** `US` is whose side we're on: Denver, or for the goalie scout, the team we're scouting. */
 function readRows(all: Row[], US: RegExp = DENVER): Omit<PlayByPlay, "title" | "official"> {
@@ -56,13 +56,14 @@ function readRows(all: Row[], US: RegExp = DENVER): Omit<PlayByPlay, "title" | "
     faceoff: re("^Faceoff (.+?) vs\\.? (.+?) won by TEAM(?!\\w)(.*)$"),
     faceoffGround: /Ground ball pickup by /i,
     goal: re("^GOAL by TEAM (.+?)((?: ?\\([^)]*\\))*)(?:, Assist by (.+?))?(?:, goal number.*)?\\.?$"),
-    saved: re("^Shot by TEAM (.+?),?(?: TEAM)? SAVE (?:by )?(.+?)\\.?$"),
-    shot: re("^Shot by TEAM (.+)$"),
+    saved: re("^(?:2-point )?Shot by TEAM (.+?),?(?: TEAM)? SAVE (?:by )?(.+?)\\.?$"),
+    shot: re("^(?:2-point )?Shot by TEAM (.+)$"),
     turnover: re("^Turnover by TEAM(?: (.+?))??(?: \\(caused by (.+?)(?: on an? [a-z ]+)?\\))?\\.?$"),
-    ground: re("^Ground ball pickup by TEAM(?: (.+?))?\\.?$"),
+    ground: re("^(?:Ground ball pickup|Draw control) by TEAM(?: (.+?))?\\.?$"),
     clear: re("^Clear attempt by TEAM (good|failed)\\.?$"),
     shotClock: re("clock violation by TEAM\\.?$"),
     penalty: re("^Penalty on TEAM (.+?) \\(([^()]+)\\)(.*)$"),
+    foul: re("^Foul on TEAM (.+?)\\.?$"),
     timeout: re("^(?:Timeout by|time out) TEAM\\.?$"),
   };
 
@@ -98,9 +99,10 @@ function readRows(all: Row[], US: RegExp = DENVER): Omit<PlayByPlay, "title" | "
     else if ((m = r.text.match(R.clear))) set("clear", side(m[1]), "", "", sentence(m[2]));
     else if ((m = r.text.match(R.shotClock))) set("shotClock", side(m[1]));
     else if ((m = r.text.match(R.penalty))) set("penalty", side(m[1]), /^team$/i.test(m[2]) ? "" : m[2], "", sentence(m[3].replace("/", ", ")));
+    else if ((m = r.text.match(R.foul))) set("penalty", side(m[1]), m[2]);
     else if ((m = r.text.match(R.timeout))) set("timeout", side(m[1]));
     else if ((m = r.text.match(R.goalie))) set("goalie", side(m[2]), m[1]);
-    else if (/^(media|medic|officials?) (time ?out|t\.?o\b)|turned over by ref|media timeout|under review|clock warning|challenge|^replay\.?$|after review|^call is (upheld|overturned)/i.test(r.text)) set("break", "");
+    else if (/^(media|medic|officials?) (time ?out|t\.?o\b)|turned over by ref|officials? review|lightning delay|^goal scored with|^\w+ (timeout|goal) at \d|media timeout|under review|clock warning|challenge|^replay\.?$|after review|^call is (upheld|overturned)/i.test(r.text)) set("break", "");
     return p;
   });
   for (const p of plays) if (p.type === "unknown") problems.push(`I couldn't read this line: "${p.raw}"`);

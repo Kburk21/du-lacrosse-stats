@@ -110,6 +110,21 @@ export const quality = (c: Critical, q: Quality): Score => q === "timeout" ? tim
 /** How many of the four moments were won in one game. */
 export const momentsWon = (c: Critical) => QUALITIES.filter((q) => net(quality(c, q.id)) > 0).length;
 
+/** Goals in the three time moments, and all four moments added up (each timeout possession is a point). */
+export const goalMargin = (c: Critical) => net(addUp(c.windows));
+export const fourMargin = (c: Critical) => goalMargin(c) + net(timeoutScore(c.timeouts));
+
+/** Each game once, even when both teams' seasons are in the list. */
+export function onceEach<T extends { team: string; them: string; date: string }>(games: T[]): T[] {
+  const seen = new Set<string>();
+  return games.filter((g) => { const key = [g.date, ...[g.team, g.them].sort()].join("|"); return !seen.has(key) && !!seen.add(key); });
+}
+/** Of the games where either team was ahead by `n` (or more), how many that team won. */
+export function aheadWon(cs: Critical[], margin: (c: Critical) => number, n: number, exactly = false): Count {
+  const list = cs.filter((c) => { const m = Math.abs(margin(c)); return m > 0 && (exactly ? m === n : m >= n); });
+  return tally(list, (c) => Math.sign(margin(c)) === Math.sign(net(c.final)));
+}
+
 /** Our record, like "5–1", in the games that pass. */
 export const record = (games: Critical[]) => { const w = games.filter((g) => net(g.final) > 0).length; return games.length ? `${w}–${games.length - w}` : "No games"; };
 
@@ -131,5 +146,6 @@ export const CRITICAL_STATS = [
   { id: "criticalTimeouts", name: "First possession after a timeout", what: "Who won the first possession after our timeouts and theirs.", how: "The team with the ball gets a point if it scores. If not, the defense gets the point. It lasts until the other team gets the ball, so a shot we get back is still going. Media timeouts and overtime don't count.", why: "Shows how well we use a timeout. Stops are more common than goals, so look at our ball and their ball separately." },
   { id: "criticalClose", name: "Plus/minus while close", what: "Plus/minus in a stretch, counting only goals that came while the game was still close.", how: "Counts a goal only if neither team led by more than 3 just before it.", why: "Late goals in a game that's already decided can make a stretch look better or worse than it was." },
   { id: "criticalPer60", name: "Plus/minus per 60 minutes", what: "How much a team outscores its opponents, stretched to a full game's worth of minutes.", how: "Goals minus opponents' goals, divided by the minutes counted, times 60.", why: "Lets you compare the 22 critical minutes with the other 38 fairly." },
+  { id: "criticalNumber", name: "The number to hit", what: "+4 in the four critical moments added together. In the 232 games from 2026 in the app, teams that finished at +4 or more won 109 of 118.", how: "Add up a team's goals minus the opponent's goals in the six stretches, plus timeout possessions won minus lost. Then count how often the team that was ahead by that much won the game. A goal right after a timeout can count as both. Each game counts once.", why: "Gives the team one simple target. It doesn't mean those minutes matter more: the same lead in the rest of the game wins just as often, and teams can win without reaching +4." },
   { id: "criticalUsual", name: "Compared with usual", what: "Whether one stretch of the game is different from how we normally play.", how: "Usual is what our full-game plus/minus would give in that many minutes. It stands out when the gap is bigger than luck normally explains. The more goals scored, the bigger the gap has to be. It needs at least 5 goals.", why: "Goals bounce around by luck. This keeps a small run from looking like a trend." },
 ];
